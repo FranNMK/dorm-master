@@ -7,7 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionRole } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params {
@@ -18,9 +18,22 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
+  const role = await getSessionRole();
+  const isAdmin = role === UserRole.admin;
+
   const student = await prisma.student.findUnique({
     where: { stAdmNo: params.id },
-    include: {
+    select: {
+      stAdmNo: true,
+      stName: true,
+      cClass: true,
+      stream: true,
+      assessmentNo: true,
+      yearId: true,
+      status: true,
+      archivedAt: true,
+      requiresSingleBed: true,
+      specialNeedNote: isAdmin, // only admin sees the note
       year: { select: { yearId: true, label: true } },
       bedsAssignments: {
         where: { endDate: null },
@@ -59,7 +72,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 
   const body = await request.json();
-  const { stName, cClass, stream, yearId, assessmentNo } = body;
+  const { stName, cClass, stream, yearId, assessmentNo, requiresSingleBed, specialNeedNote } = body;
+  const role = await getSessionRole();
+  const isAdmin = role === UserRole.admin;
 
   // Validate any provided fields are non-empty strings
   if (stName !== undefined && !stName?.trim()) {
@@ -97,6 +112,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       }),
       // If class changed from CBC to 8-4-4, clear assessmentNo
       ...(cClass !== undefined && !isCBC && { assessmentNo: null }),
+      // requiresSingleBed: anyone can toggle the flag; only admin can set the note
+      ...(requiresSingleBed !== undefined && { requiresSingleBed: requiresSingleBed === true }),
+      ...(isAdmin && specialNeedNote !== undefined && {
+        specialNeedNote: specialNeedNote?.trim() || null,
+      }),
     },
     include: { year: { select: { label: true } } },
   });

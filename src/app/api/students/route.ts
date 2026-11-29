@@ -13,7 +13,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionRole } from "@/lib/auth";
 import { UserRole, StudentStatus } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
   const stream = searchParams.get("stream") ?? "";
   const yearId = searchParams.get("yearId");
   const statusParam = searchParams.get("status") ?? "active";
+  const requiresSingleBedParam = searchParams.get("requiresSingleBed");
   const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
   const limit = Math.min(200, parseInt(searchParams.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
@@ -48,11 +49,27 @@ export async function GET(request: NextRequest) {
   if (cClass) where.cClass = cClass;
   if (stream) where.stream = stream;
   if (yearId) where.yearId = parseInt(yearId);
+  if (requiresSingleBedParam === "true") where.requiresSingleBed = true;
+  if (requiresSingleBedParam === "false") where.requiresSingleBed = false;
+
+  const role = await getSessionRole();
+  const isAdmin = role === UserRole.admin;
 
   const [students, total] = await Promise.all([
     prisma.student.findMany({
       where,
-      include: {
+      select: {
+        stAdmNo: true,
+        stName: true,
+        cClass: true,
+        stream: true,
+        assessmentNo: true,
+        yearId: true,
+        status: true,
+        archivedAt: true,
+        requiresSingleBed: true,
+        // specialNeedNote is only returned for admin callers (FR-15)
+        specialNeedNote: isAdmin,
         year: { select: { label: true } },
         bedsAssignments: {
           where: { endDate: null },
@@ -75,7 +92,9 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   const body = await request.json();
-  const { stAdmNo, stName, cClass, stream, yearId, assessmentNo } = body;
+  const { stAdmNo, stName, cClass, stream, yearId, assessmentNo, requiresSingleBed, specialNeedNote } = body;
+  const role = await getSessionRole();
+  const isAdmin = role === UserRole.admin;
 
   const CBC_CLASSES = new Set(["G10", "G11", "G12"]);
   const isCBC = CBC_CLASSES.has(cClass?.trim());
@@ -125,6 +144,9 @@ export async function POST(request: NextRequest) {
       stream: stream.trim(),
       assessmentNo: isCBC ? (assessmentNo?.trim() ?? null) : null,
       yearId,
+      requiresSingleBed: requiresSingleBed === true,
+      // Only admin can set specialNeedNote
+      specialNeedNote: isAdmin && specialNeedNote?.trim() ? specialNeedNote.trim() : null,
     },
     include: { year: { select: { label: true } } },
   });

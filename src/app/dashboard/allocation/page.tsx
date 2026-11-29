@@ -1,15 +1,22 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { EmptyState, LoadingRows, LoadingCards } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+
+const CATEGORY_LABEL: Record<string, string> = {
+  lower_odd: "Lower/Odd",
+  upper_even: "Upper/Even",
+  single: "Single",
+};
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Allocation {
   assignId: number;
   startDate: string;
   student: { stAdmNo: string; stName: string; cClass: string; stream: string };
-  bed: { bedNo: string; dormCode: string; dorm: { dName: string }; cube: { location: string } };
+  bed: { bedNo: string; dormCode: string; bedCategory: string; dorm: { dName: string }; cube: { location: string } };
   academicYear: { label: string };
 }
 interface Dorm { dormCode: string; dName: string }
@@ -238,10 +245,20 @@ export default function AllocationPage() {
           <h1 className="text-xl font-bold text-primary">Bed Allocation</h1>
           <p className="text-xs text-neutral-text/50 mt-0.5">Assign students to beds, un-assign, or re-assign</p>
         </div>
-        <button onClick={() => setPanel({ mode: "assign" })}
-          className="bg-accent text-primary text-sm font-semibold px-4 py-2 rounded-sm hover:bg-accent/90 transition-colors">
-          + New Assignment
-        </button>
+        <div className="flex gap-2 flex-wrap">
+          <Link href="/dashboard/allocation/special"
+            className="text-sm border border-primary/20 text-primary px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors">
+            Special Beds
+          </Link>
+          <Link href="/dashboard/allocation/bulk"
+            className="bg-accent text-primary text-sm font-semibold px-4 py-2 rounded-sm hover:bg-accent/90 transition-colors">
+            Bulk Allocate
+          </Link>
+          <button onClick={() => setPanel({ mode: "assign" })}
+            className="bg-primary text-neutral text-sm font-semibold px-4 py-2 rounded-sm hover:bg-primary/90 transition-colors">
+            + New Assignment
+          </button>
+        </div>
       </div>
 
       {/* Inline form panel */}
@@ -307,6 +324,7 @@ export default function AllocationPage() {
               <th className="text-left px-4 py-2.5">Class</th>
               <th className="text-left px-4 py-2.5">Dorm</th>
               <th className="text-left px-4 py-2.5">Bed</th>
+              <th className="text-left px-4 py-2.5">Category</th>
               <th className="text-left px-4 py-2.5">Since</th>
               <th className="text-left px-4 py-2.5">Year</th>
               <th className="px-4 py-2.5 text-right">Actions</th>
@@ -314,10 +332,10 @@ export default function AllocationPage() {
           </thead>
           <tbody>
             {loading ? (
-              <LoadingRows cols={8} rows={8} />
+              <LoadingRows cols={9} rows={8} />
             ) : allocations.length === 0 ? (
-              <tr><td colSpan={8}>
-                <EmptyState icon="🛏️" title="No active allocations" description="Click '+ New Assignment' to allocate a student to a bed." />
+              <tr><td colSpan={9}>
+                <EmptyState icon="🛏️" title="No active allocations" description="Click '+ New Assignment' or 'Bulk Allocate' to assign students." />
               </td></tr>
             ) : (
               allocations.map((a) => (
@@ -327,6 +345,7 @@ export default function AllocationPage() {
                   <td className="px-4 py-2.5">{a.student.cClass} {a.student.stream}</td>
                   <td className="px-4 py-2.5 text-neutral-text/70">{a.bed.dorm.dName}</td>
                   <td className="px-4 py-2.5 font-mono text-xs">{a.bed.bedNo}</td>
+                  <td className="px-4 py-2.5 text-xs text-neutral-text/60">{CATEGORY_LABEL[a.bed.bedCategory] ?? a.bed.bedCategory}</td>
                   <td className="px-4 py-2.5 text-neutral-text/60 text-xs">
                     {new Date(a.startDate).toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" })}
                   </td>
@@ -368,6 +387,7 @@ export default function AllocationPage() {
                 <span><span className="text-neutral-text/40">Class:</span> {a.student.cClass} {a.student.stream}</span>
                 <span><span className="text-neutral-text/40">Dorm:</span> {a.bed.dorm.dName}</span>
                 <span><span className="text-neutral-text/40">Bed:</span> {a.bed.bedNo}</span>
+                <span><span className="text-neutral-text/40">Category:</span> {CATEGORY_LABEL[a.bed.bedCategory] ?? a.bed.bedCategory}</span>
                 <span><span className="text-neutral-text/40">Since:</span> {new Date(a.startDate).toLocaleDateString("en-KE", { day: "2-digit", month: "short" })}</span>
               </div>
               <div className="flex gap-2">

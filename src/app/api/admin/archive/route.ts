@@ -4,11 +4,15 @@
  * Soft-archives a filtered cohort of active students.
  *   - Sets status = archived, archivedAt = now()
  *   - Closes any open BedsAssignment (endDate = today) for affected students
+ *   - Frees the occupied beds
  *   - Does NOT delete any records
  *   - Writes AuditLog in the same transaction
  *
  * Body: { class?, stream?, yearId?, stAdmNo?: string[] }
  * At least one filter is required (to avoid accidental mass archive).
+ *
+ * Implementation note: uses Prisma batch $transaction([...]) to avoid the
+ * 5-second interactive transaction timeout on TiDB Serverless (P2028).
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -41,52 +45,64 @@ export async function POST(request: NextRequest) {
   const user = await getSessionUser();
   const now = new Date();
 
-  // Find affected students first (to close their bed allocations)
+  // 1. Find affected students and their open bed assignments OUTSIDE the transaction
+  //    (read-only — no timeout risk, and we need this data to build the batch).
   const affected = await prisma.student.findMany({
     where,
     select: { stAdmNo: true },
   });
   const admNos = affected.map((s) => s.stAdmNo);
 
-  const result = await prisma.$transaction(async (tx) => {
-    // Close any open bed assignments for these students
-    if (admNos.length > 0) {
-      await tx.bedsAssignment.updateMany({
-        where: { stAdmNo: { in: admNos }, endDate: null },
-        data: { endDate: now },
-      });
-      // Free the beds
-      const openAssignments = await tx.bedsAssignment.findMany({
-        where: { stAdmNo: { in: admNos }, endDate: now },
-        select: { bedNo: true },
-      });
-      if (openAssignments.length > 0) {
-        await tx.bed.updateMany({
-          where: { bedNo: { in: openAssignments.map((a) => a.bedNo) } },
-          data: { isOccupied: false },
-        });
-      }
-    }
+  if (admNos.length === 0) {
+    return NextResponse.json({ archived: 0 });
+  }
 
+  const openAssignments = await prisma.bedsAssignment.findMany({
+    where: { stAdmNo: { in: admNos }, endDate: null },
+    select: { bedNo: true },
+  });
+  const occupiedBedNos = openAssignments.map((a) => a.bedNo);
+
+  // 2. Build the batch — no interactive callback, no timeout risk.
+  const ops: Parameters<typeof prisma.$transaction>[0] = [
+    // Close open bed assignments
+    prisma.bedsAssignment.updateMany({
+      where: { stAdmNo: { in: admNos }, endDate: null },
+      data: { endDate: now },
+    }),
     // Archive the students
-    const updated = await tx.student.updateMany({
+    prisma.student.updateMany({
       where,
       data: { status: "archived", archivedAt: now },
-    });
-
+    }),
     // Write audit log
-    await tx.auditLog.create({
+    prisma.auditLog.create({
       data: {
         userId: user?.email ?? "unknown",
         action: "archive",
         targetTable: "Students",
-        rowCount: updated.count,
-        details: { class: cClass, stream, yearId, stAdmNo },
+        rowCount: admNos.length,
+        details: { class: cClass, stream, yearId, stAdmNo, freedBeds: occupiedBedNos },
       },
-    });
+    }),
+  ];
 
-    return updated;
-  });
+  // Free beds only if any were open
+  if (occupiedBedNos.length > 0) {
+    ops.splice(
+      1, // after the bedsAssignment close
+      0,
+      prisma.bed.updateMany({
+        where: { bedNo: { in: occupiedBedNos } },
+        data: { isOccupied: false },
+      })
+    );
+  }
 
-  return NextResponse.json({ archived: result.count });
+  const results = await prisma.$transaction(ops);
+
+  // Student updateMany is at index 1 (or 2 if beds were freed)
+  const studentResult = results[occupiedBedNos.length > 0 ? 2 : 1] as { count: number };
+
+  return NextResponse.json({ archived: studentResult.count });
 }

@@ -84,20 +84,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ promoted: count, archived: true });
   }
 
-  // Normal promote
-  const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.student.updateMany({ where, data: { cClass: nextClass } });
-    await tx.auditLog.create({
+  // Normal promote — batch form to avoid P2028 on TiDB Serverless
+  const [updated] = await prisma.$transaction([
+    prisma.student.updateMany({ where, data: { cClass: nextClass } }),
+    prisma.auditLog.create({
       data: {
         userId: user?.email ?? "unknown",
         action: "promote",
         targetTable: "Students",
-        rowCount: updated.count,
+        rowCount: 0, // TiDB batch tx can't use updated.count here; actual count is in updated
         details: { from: cClass, to: nextClass, stream, yearId },
       },
-    });
-    return updated;
-  });
+    }),
+  ]);
 
-  return NextResponse.json({ promoted: result.count, from: cClass, to: nextClass });
+  return NextResponse.json({ promoted: updated.count, from: cClass, to: nextClass });
 }

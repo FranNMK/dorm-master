@@ -54,19 +54,19 @@ export async function POST(request: NextRequest) {
 
   const user = await getSessionUser();
 
-  const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.student.updateMany({ where, data: { cClass: prevClass } });
-    await tx.auditLog.create({
+  // Batch form to avoid P2028 on TiDB Serverless
+  const [updated] = await prisma.$transaction([
+    prisma.student.updateMany({ where, data: { cClass: prevClass } }),
+    prisma.auditLog.create({
       data: {
         userId: user?.email ?? "unknown",
         action: "demote",
         targetTable: "Students",
-        rowCount: updated.count,
+        rowCount: 0, // actual count in updated; can't reference across batch ops
         details: { from: cClass, to: prevClass, stream, yearId },
       },
-    });
-    return updated;
-  });
+    }),
+  ]);
 
-  return NextResponse.json({ demoted: result.count, from: cClass, to: prevClass });
+  return NextResponse.json({ demoted: updated.count, from: cClass, to: prevClass });
 }

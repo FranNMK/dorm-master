@@ -433,13 +433,12 @@ export default function BedsPage() {
 // ── Delete button with inline confirm ─────────────────────────────────────
 
 function DeleteButton({
-  id,
   endpoint,
   label,
   blockedIfOccupied,
   onDeleted,
 }: {
-  id: string;
+  id: string; // kept in interface for call-site compatibility
   endpoint: string;
   label: string;
   blockedIfOccupied?: boolean;

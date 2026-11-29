@@ -25,10 +25,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EditStudentPage({ params }: Props) {
   const stAdmNo = decodeURIComponent(params.id);
   const role = await getSessionRole();
+  const isAdmin = role === UserRole.admin;
 
   const student = await prisma.student.findUnique({
     where: { stAdmNo },
-    include: {
+    select: {
+      stAdmNo: true,
+      stName: true,
+      cClass: true,
+      stream: true,
+      assessmentNo: true,
+      status: true,
+      requiresSingleBed: true,
+      // Only admin gets the note
+      specialNeedNote: isAdmin,
       year: { select: { yearId: true, label: true } },
       bedsAssignments: {
         where: { endDate: null },
@@ -50,7 +60,6 @@ export default async function EditStudentPage({ params }: Props) {
 
   if (!student) notFound();
 
-  const isAdmin = role === UserRole.admin;
   const isArchived = student.status === "archived";
   const currentBed = student.bedsAssignments[0]?.bed;
 
@@ -102,6 +111,7 @@ export default async function EditStudentPage({ params }: Props) {
 
       <StudentForm
         mode="edit"
+        isAdmin={isAdmin}
         defaultValues={{
           stAdmNo: student.stAdmNo,
           stName: student.stName,
@@ -109,6 +119,8 @@ export default async function EditStudentPage({ params }: Props) {
           stream: student.stream,
           assessmentNo: student.assessmentNo ?? "",
           yearId: student.year.yearId,
+          requiresSingleBed: student.requiresSingleBed,
+          specialNeedNote: (student.specialNeedNote as string | null) ?? "",
         }}
       />
     </div>

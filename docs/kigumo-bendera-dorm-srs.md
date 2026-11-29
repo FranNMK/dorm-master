@@ -89,23 +89,39 @@ The "View Reports" and "Print Reports" columns from Access collapse into one **R
 - FR-10: CRUD on `Beds` (bed no., dorm, cube, occupied flag, status: OK / needs repair).
 - FR-11: A bed's cube must belong to the same dorm as the bed itself — enforced at the database level (composite FK / check), fixing the original schema's silent orphan-cube bug.
 
-### 4.4 Bed allocation
-- FR-12: Assign a student to a vacant bed; the system rejects assigning a second active student to an already-occupied bed.
-- FR-13: Un-assign / re-assign a student (creates a new allocation record; old one is closed with an end date, not deleted — gives you allocation history for free, which the Access version never had).
+### 4.4 Bed allocation (revised)
+
+- **FR-12:** Manually assign a student to a specific vacant bed. The system rejects assigning a second active student to an already-occupied bed.
+
+- **FR-13:** Un-assign / re-assign a student. This creates a new allocation record; the old one is closed with an end date, not deleted — this preserves full allocation history (something the original Access system never had).
+
+- **FR-14:** Automatic bulk allocation. An admin or dorm master can select a class (e.g. Form 4) and a primary bed category (Lower/Odd, Upper/Even), optionally scoped to specific dorms, and trigger "Allocate Beds." The system randomly assigns all unassigned, non-special-needs students in that class to vacant beds matching the selected category, subject to FR-16 and FR-17.
+
+- **FR-15:** Special/single-bed students are excluded from automatic allocation entirely. A student can be flagged `RequiresSingleBed` on their record (with an optional `SpecialNeedNote`, e.g. mobility impairment, visible to Admin role only — Dorm Masters see just the flag, not the reason). Flagged students:
+  - Never enter the pool used by FR-14's random allocator.
+  - Are assigned only through a separate manual "Special Bed Assignment" screen, which shows only vacant single beds (with optional dorm filtering), one student at a time.
+  - Every single-bed assignment is logged to `AuditLog` like any other bulk/admin action.
+
+- **FR-16:** Cascading category fallback. If the primary bed category selected in FR-14 is exhausted before all students in the batch are placed, the system automatically continues allocating the remaining students into the next available category (e.g. Lower → Upper) within the selected dorms — it does not stop or fail the batch. Single beds are never part of this fallback chain (see FR-15). If all categories across the selected dorms are exhausted, the batch stops and reports exactly which students could not be placed, rather than silently expanding into dorms the admin didn't select.
+
+- **FR-17:** Stream separation rule. Two students from the same stream may be allocated to the same dorm, but their bed numbers must be at least 3 apart (comparing the trailing numeric suffix of each `bedNo`). This is checked only within a single dorm — there is no constraint between students placed in different dorms. The allocator should satisfy this by interleaving streams during random selection, then run a repair pass that resolves any remaining same-stream/near-bed violations by swapping assignments where a valid swap exists, and flags any that can't be resolved automatically for manual review.
+
+- **FR-18:** Preview before commit. FR-14's output is always staged first — a preview table of proposed student→bed assignments, including which students landed in the fallback category (FR-16) and any flagged FR-17 violations — before anything is written. The admin/dorm master can re-roll (re-run with a new random seed), manually swap individual pairings (select two rows and exchange their bed assignments), or confirm. Only on confirm does the system write `BedsAssignment` rows, mark beds occupied, and log the batch to `AuditLog` (actor, class, category, count allocated, count fallback, count flagged).
 
 ### 4.5 Dorm Secretaries & Dorm Cleaners
-- FR-14: Assign the **secretary** and **cleaner** roles to an existing student (foreign key into `Students`, not a duplicate person record — fixes the original design flaw).
-- FR-15: One student can hold at most one active secretary role and one active cleaner role per year.
+
+- **FR-19:** Assign the **secretary** and **cleaner** roles to an existing student (foreign key into `Students`, not a duplicate person record — fixes the original design flaw).
+- **FR-20:** One student can hold at most one active secretary role and one active cleaner role per year.
 
 ### 4.6 Reports
-- FR-16: Beds Allocation Per Class / Per Dorm, Unoccupied Beds, Beds For Repair, Dorm Secretaries list, Dorm Cleaners list, Class Lists — each as a filterable on-screen table.
-- FR-17: Every report has a "Print" action (browser print stylesheet) and an "Export to Excel" action (matches the sample `.xls` files you already have).
+- FR-21: Beds Allocation Per Class / Per Dorm, Unoccupied Beds, Beds For Repair, Dorm Secretaries list, Dorm Cleaners list, Class Lists — each as a filterable on-screen table.
+- FR-22: Every report has a "Print" action (browser print stylesheet) and an "Export to Excel" action (matches the sample `.xls` files you already have).
 
 ### 4.7 Promote / Demote / Archive students
-- FR-18: **Promote** — bulk-advance `C-Class` for a selected cohort at year-end. Requires an explicit confirmation step showing a preview/count of affected students before committing.
-- FR-19: **Demote** — same pattern, reverse direction.
-- FR-20: **Archive ("Remove")** — replaces hard delete. Sets `status = archived` and `archived_at` timestamp; archived students disappear from active lists/reports but remain queryable by Admins. No cascading delete of their historical bed-allocation records.
-- FR-21: All three actions write an entry to an `AuditLog` table (who, what, when, how many rows affected) — something the Access system had no equivalent of at all.
+- FR-23: **Promote** — bulk-advance `C-Class` for a selected cohort at year-end. Requires an explicit confirmation step showing a preview/count of affected students before committing.
+- FR-24: **Demote** — same pattern, reverse direction.
+- FR-25: **Archive ("Remove")** — replaces hard delete. Sets `status = archived` and `archived_at` timestamp; archived students disappear from active lists/reports but remain queryable by Admins. No cascading delete of their historical bed-allocation records.
+- FR-26: All three actions write an entry to an `AuditLog` table (who, what, when, how many rows affected) — something the Access system had no equivalent of at all.
 
 ---
 
@@ -126,13 +142,15 @@ Fixes applied vs. the original Access schema:
 - `DormSecretaries` and `DormCleaners` reference `Students.stAdmNo` as a true foreign key instead of duplicating a "person" concept.
 - Added a shared `AcademicYear` table so promote/demote touches one place instead of five duplicated `Year` columns.
 - Added `status`/`archived_at` to `Students` and `Beds` for soft-delete and repair tracking.
-- Added `AuditLog` for FR-21.
+- Added `AuditLog` for FR-26.
+- Added `BedCategory` enum on `Beds` (`lower_odd`, `upper_even`, `single`) for FR-14 bulk allocation and FR-15 special assignment (revised §4.4).
+- Added `RequiresSingleBed` boolean and `SpecialNeedNote` text to `Students` for FR-15.
 
 ```
-Students(stAdmNo PK, stName, C_Class, Stream, YearId FK, status, archived_at)
+Students(stAdmNo PK, stName, C_Class, Stream, YearId FK, status, archived_at, RequiresSingleBed, SpecialNeedNote[Admin-only])
 Dorms(DormCode PK, D_Name, Capacity, Patron)
 Cubes(CubeID PK, DormCode FK, Location)
-Beds(BedNo PK, DormCode FK, CubeID FK, BedStatus, IsOccupied)
+Beds(BedNo PK, DormCode FK, CubeID FK, BedCategory, BedStatus, IsOccupied)
 BedsAssignment(AssignId PK, StAdmNo FK, BedNo FK, YearId FK, StartDate, EndDate NULL)
 DormSecretaries(Id PK, StAdmNo FK, DormCode FK, YearId FK, Role)
 DormCleaners(Id PK, StAdmNo FK, DormCode FK, YearId FK, AreaAssigned)

@@ -35,6 +35,12 @@ enum SecretaryRole {
   assistant_secretary
 }
 
+enum BedCategory {
+  lower_odd
+  upper_even
+  single
+}
+
 // ─────────────────────────────────────────────
 // AcademicYear
 // ─────────────────────────────────────────────
@@ -74,6 +80,12 @@ model Student {
   yearId       Int
   status       StudentStatus @default(active)
   archivedAt   DateTime?
+  /// FR-15: If true, student is excluded from bulk allocation and must be assigned via
+  /// the Special Bed Assignment screen (single beds only).
+  requiresSingleBed Boolean  @default(false)
+  /// FR-15: Reason for single-bed requirement (e.g. "mobility impairment").
+  /// Visible to Admin role only — Dorm Masters see only the requiresSingleBed flag.
+  specialNeedNote   String?  @db.Text
 
   year            AcademicYear     @relation(fields: [yearId], references: [yearId])
   bedsAssignments BedsAssignment[]
@@ -84,6 +96,7 @@ model Student {
   @@index([status])
   @@index([yearId])
   @@index([assessmentNo])
+  @@index([requiresSingleBed])
   @@map("Students")
 }
 
@@ -131,13 +144,16 @@ model Cube {
 /// belongs to the same dorm as the bed before inserting/updating.
 /// The @@index([dormCode, cubeId]) speeds up that validation query.
 model Bed {
-  bedNo      String    @id @db.VarChar(20)
-  dormCode   String    @db.VarChar(20)
+  bedNo      String      @id @db.VarChar(20)
+  dormCode   String      @db.VarChar(20)
   cubeId     Int
-  bedStatus  BedStatus @default(ok)
+  /// FR-14/FR-15: lower_odd = Lower/Odd bunk, upper_even = Upper/Even bunk, single = single bed.
+  /// Single beds are only assignable via the Special Bed Assignment screen (FR-15).
+  bedCategory BedCategory @default(lower_odd)
+  bedStatus  BedStatus   @default(ok)
   /// Derived from BedsAssignment — set true on assign, false on un-assign.
   /// Do NOT allow direct user editing of this field.
-  isOccupied Boolean   @default(false)
+  isOccupied Boolean     @default(false)
 
   dorm            Dorm             @relation(fields: [dormCode], references: [dormCode])
   cube            Cube             @relation(fields: [cubeId], references: [cubeId])
@@ -146,6 +162,7 @@ model Bed {
   @@index([dormCode, isOccupied])
   @@index([dormCode, cubeId])
   @@index([cubeId])
+  @@index([bedCategory, isOccupied, dormCode])
   @@map("Beds")
 }
 

@@ -97,31 +97,29 @@ export async function POST(request: NextRequest) {
   // ── Perform bulk update ───────────────────────────────────────────────
   const user = await getSessionUser();
 
-  const result = await prisma.$transaction(async (tx) => {
-    const updated = await tx.student.updateMany({
+  // Batch form to avoid P2028 on TiDB Serverless
+  const [updated] = await prisma.$transaction([
+    prisma.student.updateMany({
       where,
       data: { yearId: targetYearId },
-    });
-
-    await tx.auditLog.create({
+    }),
+    prisma.auditLog.create({
       data: {
         userId: user?.email ?? "unknown",
         action: "bulk_reassign_year",
         targetTable: "Students",
-        rowCount: updated.count,
+        rowCount: 0, // actual count in updated; can't reference across batch ops
         details: {
           targetYearId,
           targetYearLabel: targetYear.label,
           ...(hasExplicit ? { stAdmNos } : { filter }),
         },
       },
-    });
-
-    return updated.count;
-  });
+    }),
+  ]);
 
   return NextResponse.json(
-    { updated: result, targetYear: { yearId: targetYearId, label: targetYear.label } },
+    { updated: updated.count, targetYear: { yearId: targetYearId, label: targetYear.label } },
     { status: 200 }
   );
 }

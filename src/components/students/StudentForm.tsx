@@ -16,12 +16,16 @@ interface StudentFormData {
   stream: string;
   assessmentNo: string;
   yearId: number | "";
+  requiresSingleBed: boolean;
+  specialNeedNote: string;
 }
 
 interface StudentFormProps {
   /** Pass existing student data for edit mode; omit for create mode */
   defaultValues?: Partial<StudentFormData> & { stAdmNo?: string };
   mode: "create" | "edit";
+  /** Only Admin users see the specialNeedNote field (FR-15) */
+  isAdmin?: boolean;
 }
 
 const CBC_CLASSES = new Set(["G10", "G11", "G12"]);
@@ -36,7 +40,7 @@ const STREAM_OPTIONS: Record<string, string[]> = {
   G12: ["M", "B", "N", "S", "L"],
 };
 
-export default function StudentForm({ defaultValues, mode }: StudentFormProps) {
+export default function StudentForm({ defaultValues, mode, isAdmin = false }: StudentFormProps) {
   const router = useRouter();
 
   const [form, setForm] = useState<StudentFormData>({
@@ -46,6 +50,8 @@ export default function StudentForm({ defaultValues, mode }: StudentFormProps) {
     stream: defaultValues?.stream ?? "",
     assessmentNo: defaultValues?.assessmentNo ?? "",
     yearId: defaultValues?.yearId ?? "",
+    requiresSingleBed: defaultValues?.requiresSingleBed ?? false,
+    specialNeedNote: defaultValues?.specialNeedNote ?? "",
   });
 
   const [years, setYears] = useState<AcademicYear[]>([]);
@@ -113,6 +119,8 @@ export default function StudentForm({ defaultValues, mode }: StudentFormProps) {
           stream: form.stream,
           assessmentNo: isCBC ? form.assessmentNo.trim() || null : null,
           yearId: Number(form.yearId),
+          requiresSingleBed: form.requiresSingleBed,
+          ...(isAdmin && { specialNeedNote: form.specialNeedNote.trim() || null }),
         }),
       });
 
@@ -249,6 +257,43 @@ export default function StudentForm({ defaultValues, mode }: StudentFormProps) {
           </p>
         )}
       </Field>
+
+      {/* Special needs — requires single bed */}
+      <div className="border border-primary/15 rounded-sm px-4 py-4 space-y-3 bg-primary/5">
+        <p className="text-xs font-semibold text-primary uppercase tracking-wide">Special Needs</p>
+
+        <label className="flex items-center gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.requiresSingleBed}
+            onChange={(e) => set("requiresSingleBed", e.target.checked)}
+            className="w-4 h-4 accent-accent"
+          />
+          <span className="text-sm text-neutral-text">
+            Requires a single bed
+            <span className="block text-xs text-neutral-text/50 font-normal">
+              Excludes this student from bulk allocation. Must be assigned via Special Bed Assignment screen.
+            </span>
+          </span>
+        </label>
+
+        {/* specialNeedNote — Admin only */}
+        {isAdmin && (
+          <div>
+            <label className="block text-sm font-medium text-neutral-text mb-1">
+              Special Need Note
+              <span className="ml-1 text-xs font-normal text-neutral-text/40">(Admin only — not visible to Dorm Masters)</span>
+            </label>
+            <textarea
+              value={form.specialNeedNote}
+              onChange={(e) => set("specialNeedNote", e.target.value)}
+              placeholder="e.g. mobility impairment, requires ground-floor bed"
+              rows={2}
+              className="w-full border border-primary/20 rounded-sm px-3 py-1.5 text-sm bg-neutral focus:outline-none focus-visible:ring-2 focus-visible:ring-accent resize-none"
+            />
+          </div>
+        )}
+      </div>
 
       {/* Actions */}
       <div className="flex gap-3 pt-2">

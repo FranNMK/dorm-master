@@ -194,7 +194,7 @@ export default function StudentsTable({ isAdmin }: StudentsTableProps) {
   const toggleSelect = (admNo: string) => {
     setSelectedAdmNos((prev) => {
       const next = new Set(prev);
-      next.has(admNo) ? next.delete(admNo) : next.add(admNo);
+      if (next.has(admNo)) { next.delete(admNo); } else { next.add(admNo); }
       return next;
     });
   };

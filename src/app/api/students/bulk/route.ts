@@ -136,9 +136,13 @@ export async function POST(request: NextRequest) {
   let insertedCount = 0;
 
   if (toInsert.length > 0) {
-    // ── Bulk insert ─────────────────────────────────────────────────────
-    const result = await prisma.$transaction(async (tx) => {
-      const created = await tx.student.createMany({
+    // ── Bulk insert — batch $transaction to avoid P2028 on TiDB Serverless ──
+    const user = await getSessionUser();
+
+    // createMany doesn't return rows, so we need a placeholder count.
+    // Run createMany first (outside tx or in batch), then audit log.
+    const [created] = await prisma.$transaction([
+      prisma.student.createMany({
         data: toInsert.map((r) => ({
           stAdmNo: r.stAdmNo,
           stName: r.stName,
@@ -148,30 +152,26 @@ export async function POST(request: NextRequest) {
           yearId,
         })),
         skipDuplicates: true,
-      });
-
-      const user = await getSessionUser();
-      await tx.auditLog.create({
+      }),
+      prisma.auditLog.create({
         data: {
           userId: user?.email ?? "unknown",
           action: "bulk_upload",
           targetTable: "Students",
-          rowCount: created.count,
+          rowCount: toInsert.length,
           details: {
             classCode,
             yearId,
             attempted: rows.length,
-            inserted: created.count,
+            inserted: toInsert.length,
             skipped: skippedCount,
             validationErrors: errors.length,
           },
         },
-      });
+      }),
+    ]);
 
-      return created.count;
-    });
-
-    insertedCount = result;
+    insertedCount = created.count;
   }
 
   return NextResponse.json(

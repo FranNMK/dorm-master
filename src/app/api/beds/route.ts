@@ -2,7 +2,8 @@
  * GET  /api/beds  — list beds with optional filters
  * POST /api/beds  — create a new bed
  *
- * Query params: dormCode, cubeId, status (ok|needs_repair), occupied (true|false)
+ * Query params: dormCode, cubeId, status (ok|needs_repair), occupied (true|false),
+ *               category (lower_odd|upper_even|single)
  *
  * FR-11: cube MUST belong to the same dorm as the bed.
  * This is enforced here in the API; the schema @@index aids the validation query.
@@ -10,7 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { UserRole, BedStatus } from "@prisma/client";
+import { UserRole, BedStatus, BedCategory } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
   const cubeId = sp.get("cubeId");
   const statusParam = sp.get("status");
   const occupiedParam = sp.get("occupied");
+  const categoryParam = sp.get("category");
   const page = Math.max(1, parseInt(sp.get("page") ?? "1"));
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
@@ -32,6 +34,9 @@ export async function GET(request: NextRequest) {
   if (statusParam === "needs_repair") where.bedStatus = BedStatus.needs_repair;
   if (occupiedParam === "true") where.isOccupied = true;
   if (occupiedParam === "false") where.isOccupied = false;
+  if (categoryParam && Object.values(BedCategory).includes(categoryParam as BedCategory)) {
+    where.bedCategory = categoryParam as BedCategory;
+  }
 
   const [beds, total] = await Promise.all([
     prisma.bed.findMany({
@@ -55,7 +60,7 @@ export async function POST(request: NextRequest) {
   if (denied) return denied;
 
   const body = await request.json();
-  const { bedNo, dormCode, cubeId, bedStatus } = body;
+  const { bedNo, dormCode, cubeId, bedStatus, bedCategory } = body;
 
   if (!bedNo?.trim() || !dormCode?.trim() || !cubeId) {
     return NextResponse.json(
@@ -91,12 +96,16 @@ export async function POST(request: NextRequest) {
   }
 
   const validStatus = bedStatus === "needs_repair" ? BedStatus.needs_repair : BedStatus.ok;
+  const validCategory = Object.values(BedCategory).includes(bedCategory as BedCategory)
+    ? (bedCategory as BedCategory)
+    : BedCategory.lower_odd;
 
   const bed = await prisma.bed.create({
     data: {
       bedNo: bedNo.trim(),
       dormCode: dormCode.trim(),
       cubeId: Number(cubeId),
+      bedCategory: validCategory,
       bedStatus: validStatus,
       isOccupied: false,
     },

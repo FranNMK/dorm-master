@@ -6,6 +6,8 @@
  *
  * FR-12: Rejects if bed is already occupied or student already has open allocation.
  * FR-13: Creates a new BedsAssignment row; never deletes old ones.
+ * FR-15 guard: single-category beds reject non-flagged students; flagged students
+ *              reject non-single beds.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -45,6 +47,7 @@ export async function GET(request: NextRequest) {
           select: {
             bedNo: true,
             dormCode: true,
+            bedCategory: true,
             dorm: { select: { dName: true } },
             cube: { select: { location: true } },
           },
@@ -95,6 +98,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: `Bed ${bedNo} is already occupied. Un-assign it first.` },
       { status: 409 }
+    );
+  }
+
+  // FR-15 — Single-bed / special-needs category guard
+  if (bed.bedCategory === "single" && !student.requiresSingleBed) {
+    return NextResponse.json(
+      { error: `Bed ${bedNo} is a single bed and can only be assigned to students flagged as RequiresSingleBed. Use the Special Bed Assignment screen.` },
+      { status: 400 }
+    );
+  }
+  if (student.requiresSingleBed && bed.bedCategory !== "single") {
+    return NextResponse.json(
+      { error: `${student.stName} requires a single bed (RequiresSingleBed is set). Use the Special Bed Assignment screen.` },
+      { status: 400 }
     );
   }
 

@@ -13,6 +13,10 @@
  * Returns: { deleted: number }
  *
  * Role: admin only.
+ *
+ * Implementation note: uses the Prisma batch transaction form ($transaction([...]))
+ * instead of the interactive callback form to avoid the 5-second interactive
+ * transaction timeout on TiDB Serverless (Prisma error P2028).
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -49,58 +53,56 @@ export async function DELETE(request: NextRequest) {
 
   const user = await getSessionUser();
 
-  const deleted = await prisma.$transaction(async (tx) => {
-    // 1. Find which beds are currently occupied by these students (to free them)
-    const occupiedAssignments = await tx.bedsAssignment.findMany({
-      where: { stAdmNo: { in: stAdmNos }, endDate: null },
-      select: { bedNo: true },
-    });
-    const occupiedBedNos = occupiedAssignments.map((a) => a.bedNo);
+  // 1. Find which beds are currently occupied by these students (to free them).
+  //    Done outside the transaction — read-only, no timeout risk.
+  const occupiedAssignments = await prisma.bedsAssignment.findMany({
+    where: { stAdmNo: { in: stAdmNos }, endDate: null },
+    select: { bedNo: true },
+  });
+  const occupiedBedNos = occupiedAssignments.map((a) => a.bedNo);
 
-    // 2. Delete ALL bed assignment records for these students (history included)
-    await tx.bedsAssignment.deleteMany({
-      where: { stAdmNo: { in: stAdmNos } },
-    });
-
-    // 3. Free any beds that were occupied by deleted students
-    if (occupiedBedNos.length > 0) {
-      await tx.bed.updateMany({
-        where: { bedNo: { in: occupiedBedNos } },
-        data: { isOccupied: false },
-      });
-    }
-
-    // 4. Delete dorm secretary roles
-    await tx.dormSecretary.deleteMany({
-      where: { stAdmNo: { in: stAdmNos } },
-    });
-
-    // 5. Delete dorm cleaner roles
-    await tx.dormCleaner.deleteMany({
-      where: { stAdmNo: { in: stAdmNos } },
-    });
-
-    // 6. Delete the student records themselves
-    const result = await tx.student.deleteMany({
-      where: { stAdmNo: { in: stAdmNos } },
-    });
-
-    // 7. Write audit log entry
-    await tx.auditLog.create({
+  // 2. Build the batch of writes and execute atomically.
+  //    Batch form has no interactive-transaction timeout — safe over TiDB Serverless.
+  const ops: Parameters<typeof prisma.$transaction>[0] = [
+    // Delete all bed assignment records (history + open)
+    prisma.bedsAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    // Delete dorm secretary roles
+    prisma.dormSecretary.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    // Delete dorm cleaner roles
+    prisma.dormCleaner.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    // Delete the students themselves
+    prisma.student.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    // Write audit log entry
+    prisma.auditLog.create({
       data: {
         userId: user?.email ?? "unknown",
         action: "bulk_delete",
         targetTable: "Students",
-        rowCount: result.count,
+        rowCount: stAdmNos.length,
         details: {
           stAdmNos,
           freedBeds: occupiedBedNos,
         },
       },
-    });
+    }),
+  ];
 
-    return result.count;
-  });
+  // Free occupied beds only if any were open
+  if (occupiedBedNos.length > 0) {
+    ops.splice(
+      1, // insert after the bedsAssignment delete
+      0,
+      prisma.bed.updateMany({
+        where: { bedNo: { in: occupiedBedNos } },
+        data: { isOccupied: false },
+      })
+    );
+  }
 
-  return NextResponse.json({ deleted }, { status: 200 });
+  const results = await prisma.$transaction(ops);
+
+  // The student deleteMany result is at index 3 (or 4 if beds were freed)
+  const studentResult = results[occupiedBedNos.length > 0 ? 4 : 3] as { count: number };
+
+  return NextResponse.json({ deleted: studentResult.count }, { status: 200 });
 }

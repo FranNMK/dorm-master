@@ -179,7 +179,7 @@ export default function AcademicYearsPage() {
       <div className="mb-6">
         <h1 className="text-xl font-bold text-primary">Academic Years</h1>
         <p className="text-xs text-neutral-text/50 mt-0.5">
-          Add, rename, and manage academic years. Mark one year as "current" for new student
+          Add, rename, and manage academic years. Mark one year as &ldquo;current&rdquo; for new student
           enrolments. A year cannot be deleted while it has linked students or allocations.
         </p>
       </div>
