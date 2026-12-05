@@ -12,6 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { Resend } from "resend";
+import { logger } from "@/lib/logger";
 
 const FROM = process.env.RESEND_FROM ?? "noreply@kbssschool.ac.ke";
 const APP_BASE_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
@@ -58,9 +59,12 @@ export async function POST(request: NextRequest) {
         <p>If you did not request this, ignore this email — your password has not changed.</p>
         <p style="color:#888;font-size:12px;">Kigumo Bendera Senior School — Dorm Management System</p>
       `,
-    }).catch(() => {
-      // Log but don't fail the request — email is best-effort
-      console.error("Failed to send reset email to", user.email);
+    }).catch((err: unknown) => {
+      // Log but don't fail the request — email is best-effort (never log token or link)
+      logger.error("reset_email_failed", {
+        email: user.email,
+        message: err instanceof Error ? err.message : "Unknown error",
+      });
     });
   }
 

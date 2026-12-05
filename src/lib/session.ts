@@ -17,7 +17,11 @@ const SESSION_DURATION_SECONDS = 8 * 60 * 60; // 8 hours
 
 function getSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
-  if (!secret) throw new Error("SESSION_SECRET env var is not set");
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      "SESSION_SECRET env var must be set and at least 32 characters long"
+    );
+  }
   return new TextEncoder().encode(secret);
 }
 

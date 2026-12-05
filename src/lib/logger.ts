@@ -17,25 +17,38 @@ const LOG_DIR = path.join(process.cwd(), "logs");
 const LOG_FILE = path.join(LOG_DIR, "app.log");
 
 function write(level: "info" | "warn" | "error", event: string, meta: Record<string, unknown>) {
-  const entry = JSON.stringify({ ts: new Date().toISOString(), level, event, ...meta });
+  let entry: string;
+  try {
+    entry = JSON.stringify({ ts: new Date().toISOString(), level, event, ...meta });
 
-  // Print to stdout (visible in terminal / production logs)
-  if (level === "error") {
-    console.error(entry);
-  } else if (level === "warn") {
-    console.warn(entry);
-  } else {
-    console.log(entry);
+    // Print to stdout/stderr (visible in terminal / Vercel production logs)
+    if (level === "error") {
+      console.error(entry);
+    } else if (level === "warn") {
+      console.warn(entry);
+    } else {
+      console.log(entry);
+    }
+  } catch {
+    // Fallback if meta serialization throws (e.g. circular refs or BigInt)
+    try {
+      console.error(JSON.stringify({ ts: new Date().toISOString(), level, event, logError: "serialization_failed" }));
+    } catch {
+      // Swallow — logging failure must never break the app
+    }
+    return;
   }
 
-  // Append to log file (non-blocking — if it fails, don't crash the request)
-  try {
-    if (!fs.existsSync(LOG_DIR)) {
-      fs.mkdirSync(LOG_DIR, { recursive: true });
+  // Append to local log file in development only (Vercel filesystem is read-only in production)
+  if (process.env.NODE_ENV === "development") {
+    try {
+      if (!fs.existsSync(LOG_DIR)) {
+        fs.mkdirSync(LOG_DIR, { recursive: true });
+      }
+      fs.appendFileSync(LOG_FILE, entry + "\n", "utf8");
+    } catch {
+      // Swallow — logging failure must never crash a request
     }
-    fs.appendFileSync(LOG_FILE, entry + "\n", "utf8");
-  } catch {
-    // Swallow — logging failure must never break the app
   }
 }
 
