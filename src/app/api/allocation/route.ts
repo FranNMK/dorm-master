@@ -11,7 +11,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -26,10 +26,22 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   const where: Record<string, unknown> = { endDate: null };
 
   const bedWhere: Record<string, unknown> = {};
-  if (dormCode) bedWhere.dormCode = dormCode;
+  if (dormCode) {
+    bedWhere.dormCode = dormCode;
+  } else if (scope !== null) {
+    bedWhere.dormCode = { in: scope };
+  }
 
   const studentWhere: Record<string, unknown> = {};
   if (cClass) studentWhere.cClass = cClass;
@@ -91,6 +103,14 @@ export async function POST(request: NextRequest) {
   const bed = await prisma.bed.findUnique({ where: { bedNo: bedNo.trim() } });
   if (!bed) {
     return NextResponse.json({ error: "Bed not found" }, { status: 404 });
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(bed.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
   }
 
   // FR-12 — Bed must not be occupied

@@ -7,7 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole, getSessionRole } from "@/lib/auth";
+import { requireRole, getSessionRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params {
@@ -18,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  const role = await getSessionRole();
+  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
   const isAdmin = role === UserRole.admin;
 
   const student = await prisma.student.findUnique({
@@ -57,6 +57,14 @@ export async function GET(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Student not found" }, { status: 404 });
   }
 
+  const currentDorm = student.bedsAssignments[0]?.bed.dormCode;
+  if (scope !== null && currentDorm && !scope.includes(currentDorm)) {
+    return NextResponse.json(
+      { error: "Forbidden — student belongs to a dorm outside your scope" },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json(student);
 }
 
@@ -66,15 +74,31 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const student = await prisma.student.findUnique({
     where: { stAdmNo: params.id },
+    include: {
+      bedsAssignments: {
+        where: { endDate: null },
+        select: { bed: { select: { dormCode: true } } },
+        take: 1,
+      },
+    },
   });
   if (!student) {
     return NextResponse.json({ error: "Student not found" }, { status: 404 });
   }
 
+  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
+  const isAdmin = role === UserRole.admin;
+
+  const currentDorm = student.bedsAssignments[0]?.bed.dormCode;
+  if (scope !== null && currentDorm && !scope.includes(currentDorm)) {
+    return NextResponse.json(
+      { error: "Forbidden — student belongs to a dorm outside your scope" },
+      { status: 403 }
+    );
+  }
+
   const body = await request.json();
   const { stName, cClass, stream, yearId, assessmentNo, requiresSingleBed, specialNeedNote } = body;
-  const role = await getSessionRole();
-  const isAdmin = role === UserRole.admin;
 
   // Validate any provided fields are non-empty strings
   if (stName !== undefined && !stName?.trim()) {
@@ -118,7 +142,19 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         specialNeedNote: specialNeedNote?.trim() || null,
       }),
     },
-    include: { year: { select: { label: true } } },
+    select: {
+      stAdmNo: true,
+      stName: true,
+      cClass: true,
+      stream: true,
+      assessmentNo: true,
+      yearId: true,
+      status: true,
+      archivedAt: true,
+      requiresSingleBed: true,
+      specialNeedNote: isAdmin,
+      year: { select: { label: true } },
+    },
   });
 
   return NextResponse.json(updated);

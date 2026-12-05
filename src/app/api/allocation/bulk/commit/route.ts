@@ -19,7 +19,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { requireRole, getSessionUser, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import type { AllocatedPair } from "@/lib/allocator";
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = await getSessionUser();
+  const [user, scope] = await Promise.all([getSessionUser(), getSessionDormScope()]);
 
   // Re-validate each pairing before writing
   const conflicts: string[] = [];
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
   const [currentBeds, existingAllocations] = await Promise.all([
     prisma.bed.findMany({
       where: { bedNo: { in: bedNos } },
-      select: { bedNo: true, isOccupied: true, bedStatus: true },
+      select: { bedNo: true, dormCode: true, isOccupied: true, bedStatus: true },
     }),
     prisma.bedsAssignment.findMany({
       where: {
@@ -69,6 +69,19 @@ export async function POST(request: NextRequest) {
   ]);
 
   const bedMap = new Map(currentBeds.map((b) => [b.bedNo, b]));
+
+  if (scope !== null) {
+    for (const pair of allocated) {
+      const dbBed = bedMap.get(pair.bedNo);
+      const dormToCheck = dbBed?.dormCode ?? pair.dormCode;
+      if (!dormToCheck || !scope.includes(dormToCheck)) {
+        return NextResponse.json(
+          { error: `Forbidden — bed "${pair.bedNo}" is outside your assigned dorm scope` },
+          { status: 403 }
+        );
+      }
+    }
+  }
   const assignedStudents = new Set(existingAllocations.map((a) => a.stAdmNo));
 
   for (const pair of allocated) {

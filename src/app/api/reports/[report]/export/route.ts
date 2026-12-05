@@ -8,14 +8,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { report: string } }
 
 const SCHOOL = "Kigumo Bendera Senior School";
 
-async function buildWorkbook(report: string, sp: URLSearchParams): Promise<ExcelJS.Workbook | null> {
+async function buildWorkbook(
+  report: string,
+  sp: URLSearchParams,
+  scope: string[] | null
+): Promise<ExcelJS.Workbook | null> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "KBSS Dorm System";
   wb.created = new Date();
@@ -23,6 +27,12 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
   const dormCode = sp.get("dormCode") || undefined;
   const cClass = sp.get("class") || undefined;
+
+  const scopedBedFilter = dormCode
+    ? { dormCode }
+    : scope !== null
+    ? { dormCode: { in: scope } }
+    : undefined;
 
   // Helper: style header rows
   function styleHeader(ws: ExcelJS.Worksheet, row: ExcelJS.Row) {
@@ -52,7 +62,7 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
   switch (report) {
     case "beds-per-class": {
       const rows = await prisma.bedsAssignment.findMany({
-        where: { endDate: null, ...(yearId && { yearId }), ...(cClass && { student: { cClass } }), ...(dormCode && { bed: { dormCode } }) },
+        where: { endDate: null, ...(yearId && { yearId }), ...(cClass && { student: { cClass } }), ...(scopedBedFilter && { bed: scopedBedFilter }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
           bed: { select: { bedNo: true, dormCode: true, dorm: { select: { dName: true } } } },
@@ -70,7 +80,7 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
     }
     case "beds-per-dorm": {
       const rows = await prisma.bedsAssignment.findMany({
-        where: { endDate: null, ...(yearId && { yearId }), ...(dormCode && { bed: { dormCode } }), ...(cClass && { student: { cClass } }) },
+        where: { endDate: null, ...(yearId && { yearId }), ...(scopedBedFilter && { bed: scopedBedFilter }), ...(cClass && { student: { cClass } }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
           bed: { select: { bedNo: true, dormCode: true, dorm: { select: { dName: true } }, cube: { select: { location: true } } } },
@@ -88,7 +98,7 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
     }
     case "unoccupied-beds": {
       const rows = await prisma.bed.findMany({
-        where: { isOccupied: false, ...(dormCode && { dormCode }) },
+        where: { isOccupied: false, ...scopedBedFilter },
         include: { dorm: { select: { dName: true } }, cube: { select: { location: true } } },
         orderBy: [{ dormCode: "asc" }, { bedNo: "asc" }],
       });
@@ -102,7 +112,7 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
     }
     case "beds-for-repair": {
       const rows = await prisma.bed.findMany({
-        where: { bedStatus: "needs_repair", ...(dormCode && { dormCode }) },
+        where: { bedStatus: "needs_repair", ...scopedBedFilter },
         include: { dorm: { select: { dName: true } }, cube: { select: { location: true } } },
         orderBy: [{ dormCode: "asc" }, { bedNo: "asc" }],
       });
@@ -116,7 +126,7 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
     }
     case "dorm-secretaries": {
       const rows = await prisma.dormSecretary.findMany({
-        where: { isActive: true, ...(dormCode && { dormCode }), ...(yearId && { yearId }) },
+        where: { isActive: true, ...scopedBedFilter, ...(yearId && { yearId }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
           dorm: { select: { dName: true } },
@@ -162,8 +172,22 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
     }
     case "class-lists": {
       const rows = await prisma.student.findMany({
-        where: { status: "active", ...(cClass && { cClass }), ...(yearId && { yearId }) },
-        include: {
+        where: {
+          status: "active",
+          ...(cClass && { cClass }),
+          ...(yearId && { yearId }),
+          ...(scope !== null && {
+            OR: [
+              { bedsAssignments: { none: { endDate: null } } },
+              { bedsAssignments: { some: { endDate: null, bed: { dormCode: { in: scope } } } } },
+            ],
+          }),
+        },
+        select: {
+          stAdmNo: true,
+          stName: true,
+          cClass: true,
+          stream: true,
           year: { select: { label: true } },
           bedsAssignments: { where: { endDate: null }, select: { bed: { select: { bedNo: true, dormCode: true, dorm: { select: { dName: true } } } } }, take: 1 },
         },
@@ -191,7 +215,16 @@ export async function GET(request: NextRequest, { params }: Params) {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  const wb = await buildWorkbook(params.report, request.nextUrl.searchParams);
+  const dormCode = request.nextUrl.searchParams.get("dormCode") || undefined;
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
+  const wb = await buildWorkbook(params.report, request.nextUrl.searchParams, scope);
   if (!wb) {
     return NextResponse.json({ error: `Unknown report: ${params.report}` }, { status: 404 });
   }

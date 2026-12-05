@@ -16,7 +16,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
@@ -40,6 +40,14 @@ export async function POST(request: NextRequest) {
   }
   if (!locationPrefix?.trim()) {
     return NextResponse.json({ error: "locationPrefix is required (e.g. Block A)" }, { status: 400 });
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(dormCode.trim())) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
   }
 
   // Verify dorm exists

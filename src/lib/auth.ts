@@ -13,6 +13,7 @@ import { NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { getSession } from "./session";
 import { checkDormScope } from "./utils";
+import { prisma } from "./db";
 
 export { checkDormScope };
 export type { UserRole };
@@ -68,6 +69,27 @@ export async function requireRole(
   }
 
   return null;
+}
+
+/**
+ * Resolve the current caller's dorm scope from the database.
+ * - Admin: returns null (unrestricted access to all dorms)
+ * - Dorm Master: returns string[] of allowed dormCodes (empty array if none configured)
+ * - Unauthenticated / unassigned: returns []
+ */
+export async function getSessionDormScope(): Promise<string[] | null> {
+  const session = await getSession();
+  if (!session) return [];
+  if (session.role === UserRole.admin) return null;
+  if (session.role !== UserRole.dorm_master) return [];
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { dormScope: true },
+  });
+
+  if (!Array.isArray(dbUser?.dormScope)) return [];
+  return dbUser.dormScope.filter((d): d is string => typeof d === "string");
 }
 
 export { checkDormScope as checkDormScopeHelper };

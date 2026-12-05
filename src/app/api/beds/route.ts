@@ -10,7 +10,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, BedStatus, BedCategory } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -27,8 +27,20 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   const where: Record<string, unknown> = {};
-  if (dormCode) where.dormCode = dormCode;
+  if (dormCode) {
+    where.dormCode = dormCode;
+  } else if (scope !== null) {
+    where.dormCode = { in: scope };
+  }
   if (cubeId) where.cubeId = Number(cubeId);
   if (statusParam === "ok") where.bedStatus = BedStatus.ok;
   if (statusParam === "needs_repair") where.bedStatus = BedStatus.needs_repair;
@@ -66,6 +78,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "bedNo, dormCode, and cubeId are required" },
       { status: 400 }
+    );
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(dormCode.trim())) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
+      { status: 403 }
     );
   }
 

@@ -13,21 +13,26 @@
  */
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET() {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
+  const scope = await getSessionDormScope();
+  const dormWhere = scope !== null ? { dormCode: { in: scope } } : undefined;
+
   const [dorms, beds, students, years, activeAssignments] = await Promise.all([
-    // All dorms (name + code)
+    // Scoped dorms (name + code)
     prisma.dorm.findMany({
+      where: dormWhere,
       select: { dormCode: true, dName: true },
       orderBy: { dName: "asc" },
     }),
-    // All beds with their dorm and status
+    // Scoped beds with their dorm and status
     prisma.bed.findMany({
+      where: dormWhere,
       select: { dormCode: true, isOccupied: true, bedStatus: true },
     }),
     // All active students with their class

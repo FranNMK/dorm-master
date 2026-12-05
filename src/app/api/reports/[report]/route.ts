@@ -9,7 +9,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { report: string } }
@@ -23,6 +23,20 @@ export async function GET(request: NextRequest, { params }: Params) {
   const dormCode = sp.get("dormCode") || undefined;
   const cClass = sp.get("class") || undefined;
 
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
+  const scopedBedFilter = dormCode
+    ? { dormCode }
+    : scope !== null
+    ? { dormCode: { in: scope } }
+    : undefined;
+
   switch (params.report) {
     // ── 1. Beds allocation per class ──────────────────────────────
     case "beds-per-class": {
@@ -31,7 +45,7 @@ export async function GET(request: NextRequest, { params }: Params) {
           endDate: null,
           ...(yearId && { yearId }),
           ...(cClass && { student: { cClass } }),
-          ...(dormCode && { bed: { dormCode } }),
+          ...(scopedBedFilter && { bed: scopedBedFilter }),
         },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -49,7 +63,7 @@ export async function GET(request: NextRequest, { params }: Params) {
         where: {
           endDate: null,
           ...(yearId && { yearId }),
-          ...(dormCode && { bed: { dormCode } }),
+          ...(scopedBedFilter && { bed: scopedBedFilter }),
           ...(cClass && { student: { cClass } }),
         },
         include: {
@@ -67,7 +81,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       const data = await prisma.bed.findMany({
         where: {
           isOccupied: false,
-          ...(dormCode && { dormCode }),
+          ...scopedBedFilter,
         },
         include: {
           dorm: { select: { dName: true } },
@@ -83,7 +97,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       const data = await prisma.bed.findMany({
         where: {
           bedStatus: "needs_repair",
-          ...(dormCode && { dormCode }),
+          ...scopedBedFilter,
         },
         include: {
           dorm: { select: { dName: true } },
@@ -99,7 +113,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       const data = await prisma.dormSecretary.findMany({
         where: {
           isActive: true,
-          ...(dormCode && { dormCode }),
+          ...scopedBedFilter,
           ...(yearId && { yearId }),
         },
         include: {
@@ -147,8 +161,23 @@ export async function GET(request: NextRequest, { params }: Params) {
           status: "active",
           ...(cClass && { cClass }),
           ...(yearId && { yearId }),
+          ...(scope !== null && {
+            OR: [
+              { bedsAssignments: { none: { endDate: null } } },
+              { bedsAssignments: { some: { endDate: null, bed: { dormCode: { in: scope } } } } },
+            ],
+          }),
         },
-        include: {
+        // Explicit select — specialNeedNote is Admin-only (FR-15) and omitted from reports
+        select: {
+          stAdmNo: true,
+          stName: true,
+          cClass: true,
+          stream: true,
+          assessmentNo: true,
+          yearId: true,
+          status: true,
+          requiresSingleBed: true,
           year: { select: { label: true } },
           bedsAssignments: {
             where: { endDate: null },

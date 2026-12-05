@@ -13,7 +13,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole, getSessionRole } from "@/lib/auth";
+import { requireRole, getSessionRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, StudentStatus } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
 
   // Build where clause
   const where: Record<string, unknown> = {};
+  const andFilters: Record<string, unknown>[] = [];
 
   if (statusParam !== "all") {
     where.status =
@@ -40,10 +41,12 @@ export async function GET(request: NextRequest) {
   }
 
   if (search) {
-    where.OR = [
-      { stAdmNo: { contains: search } },
-      { stName: { contains: search } },
-    ];
+    andFilters.push({
+      OR: [
+        { stAdmNo: { contains: search } },
+        { stName: { contains: search } },
+      ],
+    });
   }
 
   if (cClass) where.cClass = cClass;
@@ -52,8 +55,22 @@ export async function GET(request: NextRequest) {
   if (requiresSingleBedParam === "true") where.requiresSingleBed = true;
   if (requiresSingleBedParam === "false") where.requiresSingleBed = false;
 
-  const role = await getSessionRole();
+  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
   const isAdmin = role === UserRole.admin;
+
+  // Dorm Master scope: show unassigned students or students in their assigned dorm(s)
+  if (scope !== null) {
+    andFilters.push({
+      OR: [
+        { bedsAssignments: { none: { endDate: null } } },
+        { bedsAssignments: { some: { endDate: null, bed: { dormCode: { in: scope } } } } },
+      ],
+    });
+  }
+
+  if (andFilters.length > 0) {
+    where.AND = andFilters;
+  }
 
   const [students, total] = await Promise.all([
     prisma.student.findMany({
@@ -148,7 +165,19 @@ export async function POST(request: NextRequest) {
       // Only admin can set specialNeedNote
       specialNeedNote: isAdmin && specialNeedNote?.trim() ? specialNeedNote.trim() : null,
     },
-    include: { year: { select: { label: true } } },
+    select: {
+      stAdmNo: true,
+      stName: true,
+      cClass: true,
+      stream: true,
+      assessmentNo: true,
+      yearId: true,
+      status: true,
+      archivedAt: true,
+      requiresSingleBed: true,
+      specialNeedNote: isAdmin,
+      year: { select: { label: true } },
+    },
   });
 
   return NextResponse.json(student, { status: 201 });

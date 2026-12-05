@@ -6,7 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -19,7 +19,19 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(100, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
-  const where = dormCode ? { dormCode } : undefined;
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
+  const where = dormCode
+    ? { dormCode }
+    : scope !== null
+    ? { dormCode: { in: scope } }
+    : undefined;
 
   const [cubes, total] = await Promise.all([
     prisma.cube.findMany({
@@ -49,6 +61,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "dormCode and location are required" },
       { status: 400 }
+    );
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(dormCode.trim())) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
+      { status: 403 }
     );
   }
 

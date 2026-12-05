@@ -8,7 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, BedStatus } from "@prisma/client";
 
 interface Params { params: { id: string } }
@@ -26,6 +26,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
   });
 
   if (!bed) return NextResponse.json({ error: "Bed not found" }, { status: 404 });
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(bed.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json(bed);
 }
 
@@ -35,6 +44,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const bed = await prisma.bed.findUnique({ where: { bedNo: params.id } });
   if (!bed) return NextResponse.json({ error: "Bed not found" }, { status: 404 });
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(bed.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
 
   const body = await request.json();
   const { dormCode, cubeId, bedStatus } = body;
@@ -49,6 +66,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const newDormCode = dormCode?.trim() ?? bed.dormCode;
   const newCubeId = cubeId !== undefined ? Number(cubeId) : bed.cubeId;
+
+  if (scope !== null && !scope.includes(newDormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${newDormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
 
   // FR-11: Re-check cube-dorm consistency if either field is changing
   if (dormCode || cubeId !== undefined) {

@@ -4,7 +4,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, SecretaryRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -19,9 +19,17 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
+  const scope = await getSessionDormScope();
+  if (scope !== null && dormCode && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   const where = {
     ...(showAll ? {} : { isActive: true }),
-    ...(dormCode && { dormCode }),
+    ...(dormCode ? { dormCode } : scope !== null ? { dormCode: { in: scope } } : {}),
     ...(yearId && { yearId }),
   };
 
@@ -54,6 +62,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "stAdmNo, dormCode, yearId, and role are required" },
       { status: 400 },
+    );
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
     );
   }
 

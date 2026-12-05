@@ -5,7 +5,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
@@ -23,6 +23,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
   });
 
   if (!cube) return NextResponse.json({ error: "Cube not found" }, { status: 404 });
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(cube.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${cube.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json(cube);
 }
 
@@ -32,6 +41,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const cube = await prisma.cube.findUnique({ where: { cubeId: Number(params.id) } });
   if (!cube) return NextResponse.json({ error: "Cube not found" }, { status: 404 });
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(cube.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${cube.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
 
   const body = await request.json();
   const { location } = body;

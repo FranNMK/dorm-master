@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { getSessionRole } from "@/lib/auth";
+import { getSessionRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import StudentForm from "@/components/students/StudentForm";
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function EditStudentPage({ params }: Props) {
   const stAdmNo = decodeURIComponent(params.id);
-  const role = await getSessionRole();
+  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
   const isAdmin = role === UserRole.admin;
 
   const student = await prisma.student.findUnique({
@@ -62,6 +62,10 @@ export default async function EditStudentPage({ params }: Props) {
 
   const isArchived = student.status === "archived";
   const currentBed = student.bedsAssignments[0]?.bed;
+
+  if (scope !== null && currentBed && !scope.includes(currentBed.dormCode)) {
+    redirect("/dashboard/students");
+  }
 
   return (
     <div className="max-w-2xl mx-auto">

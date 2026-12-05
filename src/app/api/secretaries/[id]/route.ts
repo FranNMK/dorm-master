@@ -4,7 +4,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
@@ -26,6 +26,14 @@ export async function GET(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });
   }
 
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(record.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${record.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
+  }
+
   return NextResponse.json(record);
 }
 
@@ -39,6 +47,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   if (!record) {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(record.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${record.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
   }
 
   const updated = await prisma.dormSecretary.update({

@@ -6,7 +6,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -18,14 +18,18 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(100, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
+  const scope = await getSessionDormScope();
+  const where = scope !== null ? { dormCode: { in: scope } } : undefined;
+
   const [dorms, total] = await Promise.all([
     prisma.dorm.findMany({
+      where,
       orderBy: { dName: "asc" },
       include: { _count: { select: { beds: true, cubes: true } } },
       skip,
       take: limit,
     }),
-    prisma.dorm.count(),
+    prisma.dorm.count({ where }),
   ]);
 
   return NextResponse.json({ dorms, total, page, limit });

@@ -15,7 +15,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, BedCategory } from "@prisma/client";
 import { runAllocator } from "@/lib/allocator";
 
@@ -54,19 +54,16 @@ export async function POST(request: NextRequest) {
   }
 
   // Dorm Master scope enforcement — constrain dormCodes to their dormScope
-  const user = await getSessionUser();
+  const scope = await getSessionDormScope();
   let allowedDormCodes = dormCodes;
-  if (user && user.role === UserRole.dorm_master) {
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.userId },
-      select: { dormScope: true },
-    });
-    const scope = dbUser?.dormScope as string[] | null;
-    if (scope && scope.length > 0) {
-      allowedDormCodes = dormCodes
-        ? dormCodes.filter((d) => scope.includes(d))
-        : scope;
+  if (scope !== null) {
+    if (dormCodes && dormCodes.some((d) => !scope.includes(d))) {
+      return NextResponse.json(
+        { error: "Forbidden — one or more selected dorms are outside your assigned dorm scope" },
+        { status: 403 }
+      );
     }
+    allowedDormCodes = dormCodes && dormCodes.length > 0 ? dormCodes : scope;
   }
 
   // Fetch unassigned, active, non-special-needs students for this class+year
@@ -97,7 +94,9 @@ export async function POST(request: NextRequest) {
     bedStatus: "ok",
     bedCategory: { in: [BedCategory.lower_odd, BedCategory.upper_even] },
   };
-  if (allowedDormCodes && allowedDormCodes.length > 0) {
+  if (scope !== null) {
+    bedWhere.dormCode = { in: allowedDormCodes ?? [] };
+  } else if (allowedDormCodes && allowedDormCodes.length > 0) {
     bedWhere.dormCode = { in: allowedDormCodes };
   }
 

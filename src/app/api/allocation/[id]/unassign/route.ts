@@ -8,7 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
@@ -24,10 +24,19 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
 
   const assignment = await prisma.bedsAssignment.findUnique({
     where: { assignId },
+    include: { bed: { select: { dormCode: true } } },
   });
 
   if (!assignment) {
     return NextResponse.json({ error: "Allocation not found" }, { status: 404 });
+  }
+
+  const scope = await getSessionDormScope();
+  if (scope !== null && !scope.includes(assignment.bed.dormCode)) {
+    return NextResponse.json(
+      { error: `Forbidden — dorm "${assignment.bed.dormCode}" is outside your assigned dorm scope` },
+      { status: 403 }
+    );
   }
 
   if (assignment.endDate !== null) {
