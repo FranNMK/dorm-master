@@ -143,7 +143,7 @@ export default function BulkUploadModal({ yearId, onClose, onSuccess }: BulkUplo
         setParseError("Unsupported file type. Please upload a .xlsx or .csv file.");
       }
     },
-    [isCBC]
+    [selectedClass]
   );
 
   // ── Upload ─────────────────────────────────────────────────────────────

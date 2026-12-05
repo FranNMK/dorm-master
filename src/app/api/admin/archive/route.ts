@@ -17,7 +17,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
   const denied = await requireRole([UserRole.admin]);
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
   const occupiedBedNos = openAssignments.map((a) => a.bedNo);
 
   // 2. Build the batch — no interactive callback, no timeout risk.
-  const ops: Parameters<typeof prisma.$transaction>[0] = [
+  const ops: Prisma.PrismaPromise<unknown>[] = [
     // Close open bed assignments
     prisma.bedsAssignment.updateMany({
       where: { stAdmNo: { in: admNos }, endDate: null },

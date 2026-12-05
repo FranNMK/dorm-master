@@ -22,7 +22,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 
 export async function DELETE(request: NextRequest) {
   const denied = await requireRole([UserRole.admin]);
@@ -63,13 +63,13 @@ export async function DELETE(request: NextRequest) {
 
   // 2. Build the batch of writes and execute atomically.
   //    Batch form has no interactive-transaction timeout — safe over TiDB Serverless.
-  const ops: Parameters<typeof prisma.$transaction>[0] = [
+  const ops: Prisma.PrismaPromise<unknown>[] = [
     // Delete all bed assignment records (history + open)
     prisma.bedsAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Delete dorm secretary roles
     prisma.dormSecretary.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
-    // Delete dorm cleaner roles
-    prisma.dormCleaner.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    // Delete cleaner assignments
+    prisma.cleanerAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Delete the students themselves
     prisma.student.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Write audit log entry
