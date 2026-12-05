@@ -21,6 +21,10 @@ interface ReportShellProps {
   children: React.ReactNode;
   rowCount?: number;
   loading?: boolean;
+  /** Override the URL param name used for the dorm/area filter (default: "dormCode") */
+  dormParamName?: string;
+  /** Override the placeholder label in the dorm/area dropdown (default: "All Dorms") */
+  dormAllLabel?: string;
 }
 
 const CLASS_OPTIONS = ["F3", "F4", "G10", "G11", "G12"];
@@ -40,6 +44,8 @@ export function ReportShell({
   children,
   rowCount,
   loading = false,
+  dormParamName = "dormCode",
+  dormAllLabel = "All Dorms",
 }: ReportShellProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -64,7 +70,7 @@ export function ReportShell({
   function buildExportUrl() {
     const params = new URLSearchParams();
     if (yearId) params.set("yearId", yearId);
-    if (dormCode) params.set("dormCode", dormCode);
+    if (dormCode) params.set(dormParamName, dormCode);
     if (cClass) params.set("class", cClass);
     return `/api/reports/${slug}/export?${params.toString()}`;
   }
@@ -117,10 +123,10 @@ export function ReportShell({
           {showDormFilter && (
             <select
               value={dormCode}
-              onChange={(e) => updateParam("dormCode", e.target.value)}
+              onChange={(e) => updateParam(dormParamName, e.target.value)}
               className={selectCls}
             >
-              <option value="">All Dorms</option>
+              <option value="">{dormAllLabel}</option>
               {dorms.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.label}

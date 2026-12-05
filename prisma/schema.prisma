@@ -35,6 +35,18 @@ enum SecretaryRole {
   assistant_secretary
 }
 
+enum PrefectScope {
+  dormitory
+  tuition
+  both
+}
+
+enum AssignmentCondition {
+  open
+  class_only
+  stream_only
+}
+
 enum BedCategory {
   lower_odd
   upper_even
@@ -53,10 +65,12 @@ model AcademicYear {
   label     String  @unique @db.VarChar(20)
   isCurrent Boolean @default(false)
 
-  students        Student[]
-  bedsAssignments BedsAssignment[]
-  dormSecretaries DormSecretary[]
-  dormCleaners    DormCleaner[]
+  students          Student[]
+  bedsAssignments   BedsAssignment[]
+  dormSecretaries   DormSecretary[]
+  prefects          Prefect[]
+  cleaningGroups    CleaningGroup[]
+  cleanerAssignments CleanerAssignment[]
 
   @@map("AcademicYear")
 }
@@ -87,10 +101,12 @@ model Student {
   /// Visible to Admin role only — Dorm Masters see only the requiresSingleBed flag.
   specialNeedNote   String?  @db.Text
 
-  year            AcademicYear     @relation(fields: [yearId], references: [yearId])
-  bedsAssignments BedsAssignment[]
-  dormSecretaries DormSecretary[]
-  dormCleaners    DormCleaner[]
+  year               AcademicYear        @relation(fields: [yearId], references: [yearId])
+  bedsAssignments    BedsAssignment[]
+  dormSecretaries    DormSecretary[]
+  prefects           Prefect[]
+  supervisedGroups   CleaningGroup[]     @relation("GroupSupervisor")
+  cleanerAssignments CleanerAssignment[]
 
   @@index([cClass, stream])
   @@index([status])
@@ -113,7 +129,6 @@ model Dorm {
   cubes           Cube[]
   beds            Bed[]
   dormSecretaries DormSecretary[]
-  dormCleaners    DormCleaner[]
 
   @@map("Dorms")
 }
@@ -215,26 +230,96 @@ model DormSecretary {
 }
 
 // ─────────────────────────────────────────────
-// DormCleaner
+// Prefect
 // ─────────────────────────────────────────────
 
 /// References an existing Student — never a duplicate person record.
-/// Unique per (stAdmNo, yearId): one active cleaner role per student per year.
-model DormCleaner {
-  id           Int     @id @default(autoincrement())
-  stAdmNo      String  @db.VarChar(20)
-  dormCode     String  @db.VarChar(20)
-  yearId       Int
-  areaAssigned String  @db.VarChar(100)
-  isActive     Boolean @default(true)
+/// A student may hold multiple named roles in a year (e.g. Head Boy + Sports Captain)
+/// but not the same role twice: unique per (stAdmNo, yearId, roleName).
+model Prefect {
+  id       Int          @id @default(autoincrement())
+  stAdmNo  String       @db.VarChar(20)
+  yearId   Int
+  /// Free-text role name, e.g. "Head Boy", "Sports Captain"
+  roleName String       @db.VarChar(100)
+  scope    PrefectScope
+  isActive Boolean      @default(true)
 
   student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
-  dorm         Dorm         @relation(fields: [dormCode], references: [dormCode])
   academicYear AcademicYear @relation(fields: [yearId], references: [yearId])
 
+  @@unique([stAdmNo, yearId, roleName])
+  @@index([yearId])
+  @@map("Prefects")
+}
+
+// ─────────────────────────────────────────────
+// CleaningArea
+// ─────────────────────────────────────────────
+
+/// School-wide master record — year-independent; reusable across academic years.
+model CleaningArea {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(150)
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  groups CleaningGroup[]
+
+  @@map("CleaningAreas")
+}
+
+// ─────────────────────────────────────────────
+// CleaningGroup
+// ─────────────────────────────────────────────
+
+/// A sub-area under a CleaningArea, scoped to an academic year.
+/// supervisorAdmNo must reference an active Prefect for yearId — enforced at API layer.
+model CleaningGroup {
+  id               Int                 @id @default(autoincrement())
+  areaId           Int
+  yearId           Int
+  groupName        String              @db.VarChar(100)
+  headcount        Int
+  /// Must be an active Prefect for yearId — validated at API layer, not DB layer.
+  supervisorAdmNo  String              @db.VarChar(20)
+  condition        AssignmentCondition @default(open)
+  /// Stores the class code (e.g. "G10") or stream code (e.g. "10M") when condition ≠ open.
+  conditionValue   String?             @db.VarChar(20)
+  isActive         Boolean             @default(true)
+
+  area               CleaningArea        @relation(fields: [areaId], references: [id])
+  academicYear       AcademicYear        @relation(fields: [yearId], references: [yearId])
+  supervisor         Student             @relation("GroupSupervisor", fields: [supervisorAdmNo], references: [stAdmNo])
+  cleanerAssignments CleanerAssignment[]
+
+  @@unique([areaId, yearId, groupName])
+  @@index([areaId, yearId])
+  @@map("CleaningGroups")
+}
+
+// ─────────────────────────────────────────────
+// CleanerAssignment
+// ─────────────────────────────────────────────
+
+/// Replaces DormCleaner. Links a student to a CleaningGroup for a given year.
+/// Unique per (stAdmNo, yearId): one cleaning duty per student per year.
+model CleanerAssignment {
+  id         Int      @id @default(autoincrement())
+  stAdmNo    String   @db.VarChar(20)
+  groupId    Int
+  yearId     Int
+  isActive   Boolean  @default(true)
+  assignedAt DateTime @default(now())
+
+  student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
+  group        CleaningGroup @relation(fields: [groupId], references: [id])
+  academicYear AcademicYear  @relation(fields: [yearId], references: [yearId])
+
   @@unique([stAdmNo, yearId])
-  @@index([dormCode, yearId])
-  @@map("DormCleaners")
+  @@index([groupId, yearId])
+  @@map("CleanerAssignments")
 }
 
 // ─────────────────────────────────────────────

@@ -63,7 +63,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             students: true,
             bedsAssignments: true,
             dormSecretaries: true,
-            dormCleaners: true,
+            cleanerAssignments: true,
           },
         },
       },
@@ -90,20 +90,20 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
 
   // Count all linked records — deletion is blocked if any exist
-  const [students, bedsAssignments, dormSecretaries, dormCleaners] = await Promise.all([
+  const [students, bedsAssignments, dormSecretaries, cleanerAssignments] = await Promise.all([
     prisma.student.count({ where: { yearId } }),
     prisma.bedsAssignment.count({ where: { yearId } }),
     prisma.dormSecretary.count({ where: { yearId } }),
-    prisma.dormCleaner.count({ where: { yearId } }),
+    prisma.cleanerAssignment.count({ where: { yearId } }),
   ]);
 
-  const totalLinked = students + bedsAssignments + dormSecretaries + dormCleaners;
+  const totalLinked = students + bedsAssignments + dormSecretaries + cleanerAssignments;
 
   if (totalLinked > 0) {
     return NextResponse.json(
       {
         error: "Cannot delete — this year has linked data. Reassign or delete the linked records first.",
-        counts: { students, bedsAssignments, dormSecretaries, dormCleaners },
+        counts: { students, bedsAssignments, dormSecretaries, cleanerAssignments },
       },
       { status: 409 }
     );

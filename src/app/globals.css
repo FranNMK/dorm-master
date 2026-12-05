@@ -22,6 +22,23 @@ body {
     display: block !important;
   }
 
+  /* ── CRITICAL: remove all overflow/height constraints from layout wrappers
+     so the browser can expand to full content height and print every row.
+     The Tailwind print: utilities on the layout elements handle the specifics;
+     these rules cover html/body and any remaining containers. ── */
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Catch any remaining fixed-height wrappers (e.g. Next.js root div) */
+  body > div,
+  #__next {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
   /* Reset page background to white */
   body,
   main {
@@ -30,7 +47,7 @@ body {
     font-size: 11pt;
   }
 
-  /* Full-width tables with visible borders */
+  /* Force any .print-table wrapper visible — overrides Tailwind's hidden/md:block */
   .print-table {
     display: block !important;
     width: 100% !important;
@@ -50,15 +67,22 @@ body {
   }
 
   .print-table thead {
+    display: table-header-group !important; /* repeats on every printed page */
     background: #14213d !important;
     color: #fff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  /* Avoid page breaks inside rows */
+  /* Avoid page breaks inside data rows */
   tr {
     page-break-inside: avoid;
+  }
+
+  /* Group header rows — keep together with the first data row */
+  .print-group-header {
+    page-break-after: avoid;
+    break-after: avoid;
   }
 
   /* Remove link underlines */

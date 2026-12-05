@@ -38,9 +38,9 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const { dormCode, dName, capacity, patron } = body;
 
-  if (!dormCode?.trim() || !dName?.trim() || !capacity || !patron?.trim()) {
+  if (!dormCode?.trim() || !dName?.trim() || !patron?.trim()) {
     return NextResponse.json(
-      { error: "dormCode, dName, capacity, and patron are required" },
+      { error: "dormCode, dName, and patron are required" },
       { status: 400 }
     );
   }
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     data: {
       dormCode: dormCode.trim().toUpperCase(),
       dName: dName.trim(),
-      capacity: Number(capacity),
+      capacity: capacity ? Number(capacity) : 0,
       patron: patron.trim(),
     },
   });

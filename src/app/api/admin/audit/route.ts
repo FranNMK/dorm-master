@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     ...(userId && { userId: { contains: userId } }),
   };
 
-  const [total, logs] = await prisma.$transaction([
+  const [total, logs] = await Promise.all([
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({
       where,

@@ -34,7 +34,7 @@ function DormSecretariesInner() {
     Promise.all([
       fetch("/api/academic-years").then((r) => r.json()),
       fetch("/api/dorms").then((r) => r.json()),
-    ]).then(([y, d]) => { setYears(y); setDorms(d); }).catch(() => {});
+    ]).then(([y, d]) => { setYears(y); setDorms(d.dorms ?? []); }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -65,7 +65,7 @@ function DormSecretariesInner() {
       loading={loading}
     >
       {/* Desktop table */}
-      <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden print-table">
+      <div className="hidden md:block print:block border border-primary/15 rounded-sm overflow-hidden print-table">
         <table className="w-full text-sm">
           <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
             <tr>
@@ -84,22 +84,41 @@ function DormSecretariesInner() {
               <tr><td colSpan={6}>
                 <EmptyState icon="📋" title="No secretaries found" description="Try adjusting your filters." />
               </td></tr>
-            ) : (
-              rows.map((r) => (
-                <tr key={r.id} className="border-t border-primary/10 hover:bg-primary/5 transition-colors">
-                  <td className="px-4 py-2.5 font-medium text-primary">{r.dorm.dName}</td>
-                  <td className="px-4 py-2.5">
-                    <span className="text-xs px-2 py-0.5 rounded-sm bg-primary/10 text-primary font-medium">
-                      {formatRole(r.role)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{r.student.stAdmNo}</td>
-                  <td className="px-4 py-2.5">{r.student.stName}</td>
-                  <td className="px-4 py-2.5">{r.student.cClass} {r.student.stream}</td>
-                  <td className="px-4 py-2.5 text-neutral-text/60 text-xs">{r.academicYear.label}</td>
-                </tr>
-              ))
-            )}
+            ) : (() => {
+              const groupCounts = rows.reduce<Record<string, number>>((acc, r) => {
+                acc[r.dorm.dName] = (acc[r.dorm.dName] ?? 0) + 1;
+                return acc;
+              }, {});
+              let lastDorm = "";
+              return rows.flatMap((r) => {
+                const isNewGroup = r.dorm.dName !== lastDorm;
+                lastDorm = r.dorm.dName;
+                return [
+                  isNewGroup && (
+                    <tr key={`group-${r.dorm.dName}`} className="print-group-header bg-primary/10 border-t-2 border-primary/30">
+                      <td colSpan={6} className="px-4 py-1.5 text-xs font-bold text-primary uppercase tracking-wider">
+                        {r.dorm.dName}
+                        <span className="ml-2 font-normal normal-case text-primary/60">
+                          — {groupCounts[r.dorm.dName]} {groupCounts[r.dorm.dName] !== 1 ? "secretaries" : "secretary"}
+                        </span>
+                      </td>
+                    </tr>
+                  ),
+                  <tr key={r.id} className="border-t border-primary/10 hover:bg-primary/5 transition-colors">
+                    <td className="px-4 py-2.5 font-medium text-primary">{r.dorm.dName}</td>
+                    <td className="px-4 py-2.5">
+                      <span className="text-xs px-2 py-0.5 rounded-sm bg-primary/10 text-primary font-medium">
+                        {formatRole(r.role)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs">{r.student.stAdmNo}</td>
+                    <td className="px-4 py-2.5">{r.student.stName}</td>
+                    <td className="px-4 py-2.5">{r.student.cClass} {r.student.stream}</td>
+                    <td className="px-4 py-2.5 text-neutral-text/60 text-xs">{r.academicYear.label}</td>
+                  </tr>,
+                ].filter(Boolean);
+              });
+            })()}
           </tbody>
         </table>
       </div>

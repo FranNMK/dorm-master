@@ -8,7 +8,6 @@ import { Pagination } from "@/components/ui/Pagination";
 interface Dorm {
   dormCode: string;
   dName: string;
-  capacity: number;
   patron: string;
   _count: { beds: number; cubes: number };
 }
@@ -16,7 +15,6 @@ interface Dorm {
 interface DormFormData {
   dormCode: string;
   dName: string;
-  capacity: string;
   patron: string;
 }
 
@@ -35,7 +33,6 @@ function DormForm({
   const [form, setForm] = useState<DormFormData>({
     dormCode: defaultValues?.dormCode ?? "",
     dName: defaultValues?.dName ?? "",
-    capacity: defaultValues?.capacity ?? "",
     patron: defaultValues?.patron ?? "",
   });
   const [saving, setSaving] = useState(false);
@@ -48,7 +45,7 @@ function DormForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.dormCode.trim() || !form.dName.trim() || !form.capacity || !form.patron.trim()) {
+    if (!form.dormCode.trim() || !form.dName.trim() || !form.patron.trim()) {
       setError("All fields are required");
       return;
     }
@@ -58,7 +55,7 @@ function DormForm({
       const res = await fetch(url, {
         method: mode === "create" ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, capacity: Number(form.capacity) }),
+        body: JSON.stringify({ ...form }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? "Error"); return; }
@@ -78,10 +75,6 @@ function DormForm({
       <FormRow label="Dorm Name" required>
         <input value={form.dName} onChange={(e) => set("dName", e.target.value)}
           placeholder="e.g. Simba Dormitory" className={iCls()} />
-      </FormRow>
-      <FormRow label="Capacity (beds)" required>
-        <input type="number" min={1} value={form.capacity} onChange={(e) => set("capacity", e.target.value)}
-          placeholder="e.g. 120" className={iCls()} />
       </FormRow>
       <FormRow label="Patron (teacher name)" required>
         <input value={form.patron} onChange={(e) => set("patron", e.target.value)}
@@ -122,10 +115,9 @@ export default function DormsPage() {
   const COLUMNS: Column<Dorm>[] = [
     { key: "dormCode", label: "Code", render: (d) => <span className="font-mono text-xs">{d.dormCode}</span> },
     { key: "dName", label: "Name", render: (d) => <span className="font-medium text-primary">{d.dName}</span> },
-    { key: "capacity", label: "Capacity", render: (d) => d.capacity, mobileHide: false },
     { key: "patron", label: "Patron", render: (d) => d.patron },
     { key: "cubes", label: "Cubes", render: (d) => d._count.cubes, mobileHide: true },
-    { key: "beds", label: "Beds", render: (d) => d._count.beds, mobileHide: true },
+    { key: "beds", label: "Beds", render: (d) => d._count.beds, mobileHide: false },
     {
       key: "actions", label: "", render: (d) => (
         <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
@@ -148,7 +140,7 @@ export default function DormsPage() {
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h1 className="text-xl font-bold text-primary">Dormitories</h1>
-          <p className="text-xs text-neutral-text/50 mt-0.5">Manage dorm buildings, capacity, and patrons</p>
+          <p className="text-xs text-neutral-text/50 mt-0.5">Manage dorm buildings and patrons</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => router.push("/dashboard/cubes")} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Cubes →</button>
@@ -162,7 +154,7 @@ export default function DormsPage() {
           <h2 className="text-sm font-semibold text-primary mb-4">{panel.mode === "create" ? "Add New Dorm" : `Edit — ${panel.dorm?.dName}`}</h2>
           <DormForm
             mode={panel.mode}
-            defaultValues={panel.dorm ? { dormCode: panel.dorm.dormCode, dName: panel.dorm.dName, capacity: String(panel.dorm.capacity), patron: panel.dorm.patron } : undefined}
+            defaultValues={panel.dorm ? { dormCode: panel.dorm.dormCode, dName: panel.dorm.dName, patron: panel.dorm.patron } : undefined}
             onSuccess={() => { setPanel(null); load(); }}
             onCancel={() => setPanel(null)}
           />

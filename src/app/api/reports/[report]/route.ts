@@ -114,18 +114,28 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 6. Dorm cleaners ──────────────────────────────────────────
     case "dorm-cleaners": {
-      const data = await prisma.dormCleaner.findMany({
+      const areaId = sp.get("areaId") ? Number(sp.get("areaId")) : undefined;
+      const data = await prisma.cleanerAssignment.findMany({
         where: {
           isActive: true,
-          ...(dormCode && { dormCode }),
           ...(yearId && { yearId }),
+          ...(areaId && { group: { areaId } }),
         },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
-          dorm: { select: { dName: true } },
+          group: {
+            include: {
+              area: { select: { name: true } },
+              supervisor: { select: { stAdmNo: true, stName: true } },
+            },
+          },
           academicYear: { select: { label: true } },
         },
-        orderBy: [{ dormCode: "asc" }],
+        orderBy: [
+          { group: { area: { name: "asc" } } },
+          { group: { groupName: "asc" } },
+          { student: { stName: "asc" } },
+        ],
       });
       return NextResponse.json(data);
     }

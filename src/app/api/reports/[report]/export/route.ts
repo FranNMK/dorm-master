@@ -133,21 +133,31 @@ async function buildWorkbook(report: string, sp: URLSearchParams): Promise<Excel
       break;
     }
     case "dorm-cleaners": {
-      const rows = await prisma.dormCleaner.findMany({
-        where: { isActive: true, ...(dormCode && { dormCode }), ...(yearId && { yearId }) },
+      const areaIdParam = sp.get("areaId") ? Number(sp.get("areaId")) : undefined;
+      const rows = await prisma.cleanerAssignment.findMany({
+        where: {
+          isActive: true,
+          ...(yearId && { yearId }),
+          ...(areaIdParam && { group: { areaId: areaIdParam } }),
+        },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
-          dorm: { select: { dName: true } },
+          group: {
+            include: {
+              area: { select: { name: true } },
+              supervisor: { select: { stName: true } },
+            },
+          },
           academicYear: { select: { label: true } },
         },
-        orderBy: [{ dormCode: "asc" }],
+        orderBy: [{ group: { area: { name: "asc" } } }, { group: { groupName: "asc" } }, { student: { stName: "asc" } }],
       });
       const ws = wb.addWorksheet("Dorm Cleaners");
-      addMeta(ws, "Dorm Cleaners", 6);
-      const hdr = ws.addRow(["Dorm", "Area Assigned", "Adm No.", "Student Name", "Class", "Year"]);
+      addMeta(ws, "Dorm Cleaners", 7);
+      const hdr = ws.addRow(["Area", "Group", "Supervisor", "Adm No.", "Student Name", "Class", "Year"]);
       styleHeader(ws, hdr);
-      rows.forEach((r) => ws.addRow([r.dorm.dName, r.areaAssigned, r.student.stAdmNo, r.student.stName, `${r.student.cClass} ${r.student.stream}`, r.academicYear.label]));
-      [22, 22, 10, 25, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      rows.forEach((r) => ws.addRow([r.group.area.name, r.group.groupName, r.group.supervisor.stName, r.student.stAdmNo, r.student.stName, `${r.student.cClass} ${r.student.stream}`, r.academicYear.label]));
+      [22, 16, 22, 10, 25, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
       break;
     }
     case "class-lists": {

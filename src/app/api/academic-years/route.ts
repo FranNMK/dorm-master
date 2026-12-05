@@ -19,7 +19,7 @@ export async function GET() {
           students: true,
           bedsAssignments: true,
           dormSecretaries: true,
-          dormCleaners: true,
+          cleanerAssignments: true,
         },
       },
     },

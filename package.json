@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.29.0",
-    "@next/font": "^14.2.15",
     "@prisma/client": "5.22.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/papaparse": "^5.5.2",
@@ -21,10 +20,12 @@
     "exceljs": "^4.4.0",
     "jose": "^6.2.12",
     "next": "14.2.35",
+    "next-nprogress-bar": "^2.4.7",
     "papaparse": "^5.7.0",
     "prisma": "5.22.0",
     "react": "^18",
     "react-dom": "^18",
+    "recharts": "^3.11.3",
     "resend": "^6.26.0"
   },
   "devDependencies": {

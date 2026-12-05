@@ -59,7 +59,7 @@ function ClassListsInner() {
       loading={loading}
     >
       {/* Desktop table */}
-      <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden print-table">
+      <div className="hidden md:block print:block border border-primary/15 rounded-sm overflow-hidden print-table">
         <table className="w-full text-sm">
           <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
             <tr>
@@ -79,10 +79,26 @@ function ClassListsInner() {
               <tr><td colSpan={7}>
                 <EmptyState icon="📄" title="No students found" description="Try adjusting your filters." />
               </td></tr>
-            ) : (
-              rows.map((r) => {
+            ) : (() => {
+              // Pre-compute group counts
+              const groupCounts = rows.reduce<Record<string, number>>((acc, r) => {
+                acc[r.cClass] = (acc[r.cClass] ?? 0) + 1; return acc;
+              }, {});
+              // Group rows by class — emit a header row before each new group
+              let lastClass = "";
+              return rows.flatMap((r) => {
                 const bed = r.bedsAssignments[0]?.bed;
-                return (
+                const isNewGroup = r.cClass !== lastClass;
+                lastClass = r.cClass;
+                return [
+                  isNewGroup && (
+                    <tr key={`group-${r.cClass}`} className="print-group-header bg-primary/10 border-t-2 border-primary/30">
+                      <td colSpan={7} className="px-4 py-1.5 text-xs font-bold text-primary uppercase tracking-wider">
+                        {r.cClass}
+                        <span className="ml-2 font-normal normal-case text-primary/60">{groupCounts[r.cClass]} student{groupCounts[r.cClass] !== 1 ? "s" : ""}</span>
+                      </td>
+                    </tr>
+                  ),
                   <tr key={r.stAdmNo} className="border-t border-primary/10 hover:bg-primary/5 transition-colors">
                     <td className="px-4 py-2.5 font-mono text-xs">{r.stAdmNo}</td>
                     <td className="px-4 py-2.5 font-medium text-primary">{r.stName}</td>
@@ -91,10 +107,10 @@ function ClassListsInner() {
                     <td className="px-4 py-2.5 text-neutral-text/70">{bed?.dorm.dName ?? <span className="text-neutral-text/30">—</span>}</td>
                     <td className="px-4 py-2.5 font-mono text-xs">{bed?.bedNo ?? <span className="text-neutral-text/30">—</span>}</td>
                     <td className="px-4 py-2.5 text-neutral-text/60 text-xs">{r.year.label}</td>
-                  </tr>
-                );
-              })
-            )}
+                  </tr>,
+                ].filter(Boolean);
+              });
+            })()}
           </tbody>
         </table>
       </div>

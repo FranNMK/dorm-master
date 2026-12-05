@@ -26,7 +26,7 @@ function UnoccupiedBedsInner() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/dorms").then((r) => r.json()).then(setDorms).catch(() => {});
+    fetch("/api/dorms").then((r) => r.json()).then((d) => setDorms(d.dorms ?? [])).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -55,7 +55,7 @@ function UnoccupiedBedsInner() {
       loading={loading}
     >
       {/* Desktop table */}
-      <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden print-table">
+      <div className="hidden md:block print:block border border-primary/15 rounded-sm overflow-hidden print-table">
         <table className="w-full text-sm">
           <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
             <tr>
