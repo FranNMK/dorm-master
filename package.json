@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "jest --config jest.config.js --no-coverage",
+    "test:cov": "jest --config jest.config.js --coverage",
     "test:watch": "jest --config jest.config.js --watch",
     "db:seed": "tsc prisma/seed.ts --outDir node_modules/.cache/kbss-seed --module commonjs --target es2020 --moduleResolution node --esModuleInterop --strict --skipLibCheck && node node_modules/.cache/kbss-seed/seed.js",
     "postinstall": "prisma generate --schema=prisma/schema.prisma || exit 0"

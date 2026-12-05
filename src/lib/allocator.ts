@@ -21,6 +21,7 @@ export interface AllocatorStudent {
   stAdmNo: string;
   stName: string;
   stream: string;
+  requiresSingleBed?: boolean;
 }
 
 export interface AllocatorBed {
@@ -209,24 +210,42 @@ export function runAllocator(
   students: AllocatorStudent[],
   allBeds: AllocatorBed[],
   primaryCategory: BedCategory,
-  seed?: number
+  seed?: number,
+  rng: () => number = Math.random
 ): AllocatorResult {
-  const usedSeed = seed ?? Math.floor(Math.random() * 2 ** 31);
-  const rng = mulberry32(usedSeed);
+  const usedSeed = seed ?? Math.floor(rng() * 2 ** 31);
+  const seededRng = mulberry32(usedSeed);
+
+  // FR-15: Single beds and requiresSingleBed students are never auto-allocated
+  const bulkBeds = allBeds.filter((b) => b.bedCategory !== BedCategory.single);
+  const eligibleStudents = students.filter((s) => !s.requiresSingleBed);
+  const excludedSingleBed: AllocatorResult["unplaced"] = students
+    .filter((s) => s.requiresSingleBed)
+    .map((s) => ({
+      stAdmNo: s.stAdmNo,
+      stName: s.stName,
+      reason: "requires_single_bed",
+    }));
 
   // Build bed pools (mutable queues)
-  const primaryBeds = shuffle(
-    allBeds.filter((b) => b.bedCategory === primaryCategory),
-    rng
-  );
+  const primaryBeds =
+    primaryCategory === BedCategory.single
+      ? []
+      : shuffle(
+          bulkBeds.filter((b) => b.bedCategory === primaryCategory),
+          seededRng
+        );
   const fallback = fallbackCategory(primaryCategory);
   const fallbackBeds = fallback
-    ? shuffle(allBeds.filter((b) => b.bedCategory === fallback), rng)
+    ? shuffle(
+        bulkBeds.filter((b) => b.bedCategory === fallback),
+        seededRng
+      )
     : [];
 
-  const orderedStudents = interleaveByStream(students, rng);
+  const orderedStudents = interleaveByStream(eligibleStudents, seededRng);
   const placed: AllocatedPair[] = [];
-  const unplaced: AllocatorResult["unplaced"] = [];
+  const unplaced: AllocatorResult["unplaced"] = [...excludedSingleBed];
 
   for (const student of orderedStudents) {
     const bed = primaryBeds.shift() ?? fallbackBeds.shift();

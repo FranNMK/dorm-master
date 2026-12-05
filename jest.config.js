@@ -5,7 +5,11 @@ const config = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
-  testMatch: ["**/__tests__/**/*.test.ts"],
+  testMatch: [
+    "**/__tests__/**/*.test.ts",
+    "**/*.spec.ts",
+    "**/*.e2e-spec.ts",
+  ],
   transform: {
     "^.+\\.tsx?$": [
       "ts-jest",
