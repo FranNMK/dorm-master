@@ -12,7 +12,6 @@
     "postinstall": "prisma generate --schema=prisma/schema.prisma || exit 0"
   },
   "dependencies": {
-    "@auth0/nextjs-auth0": "^4.29.0",
     "@prisma/client": "5.22.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/papaparse": "^5.5.2",
