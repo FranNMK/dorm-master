@@ -2,6 +2,8 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useTransition } from "react";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
 interface FilterOption { value: string; label: string }
 
@@ -51,6 +53,7 @@ export function ReportShell({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [, startTransition] = useTransition();
+  const school = getSchoolConfig();
 
   const updateParam = useCallback(
     (key: string, value: string) => {
@@ -160,7 +163,7 @@ export function ReportShell({
 
       {/* ── Print header (only visible when printing) ── */}
       <div className="print-only mb-4">
-        <p className="text-base font-bold">Kigumo Bendera Senior School</p>
+        <p className="text-base font-bold">{school.schoolName}</p>
         <p className="text-sm font-semibold">{title}</p>
         <p className="text-xs text-neutral-text/60">
           Generated:{" "}
@@ -170,6 +173,12 @@ export function ReportShell({
 
       {/* ── Table/content area ── */}
       {children}
+
+      {/* ── Report footer ── */}
+      <div className="mt-6 pt-3 border-t border-primary/10 flex items-center justify-between text-xs text-neutral-text/50">
+        <span>{school.schoolName}</span>
+        <span>{brandConfig.poweredBy}</span>
+      </div>
     </div>
   );
 }

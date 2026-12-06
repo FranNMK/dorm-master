@@ -10,18 +10,19 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
 interface Params { params: { report: string } }
-
-const SCHOOL = "Kigumo Bendera Senior School";
 
 async function buildWorkbook(
   report: string,
   sp: URLSearchParams,
   scope: string[] | null
 ): Promise<ExcelJS.Workbook | null> {
+  const school = getSchoolConfig();
   const wb = new ExcelJS.Workbook();
-  wb.creator = "KBSS Dorm System";
+  wb.creator = brandConfig.displayName;
   wb.created = new Date();
 
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
@@ -44,7 +45,7 @@ async function buildWorkbook(
 
   // Helper: add school/title/date meta rows
   function addMeta(ws: ExcelJS.Worksheet, title: string, colCount: number) {
-    const r1 = ws.addRow([SCHOOL]);
+    const r1 = ws.addRow([school.schoolName]);
     r1.font = { bold: true, size: 13 };
     ws.mergeCells(`A1:${String.fromCharCode(64 + colCount)}1`);
 
@@ -206,6 +207,13 @@ async function buildWorkbook(
     }
     default:
       return null;
+  }
+
+  for (const ws of wb.worksheets) {
+    ws.headerFooter.oddFooter = `&C${brandConfig.poweredBy}`;
+    ws.addRow([]);
+    const footerRow = ws.addRow([brandConfig.poweredBy]);
+    footerRow.font = { italic: true, size: 9, color: { argb: "FF888888" } };
   }
 
   return wb;

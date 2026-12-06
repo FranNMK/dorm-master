@@ -13,8 +13,11 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { Resend } from "resend";
 import { logger } from "@/lib/logger";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
-const FROM = process.env.RESEND_FROM ?? "noreply@kbssschool.ac.ke";
+const rawFrom = process.env.RESEND_FROM ?? brandConfig.noreplyEmail;
+const FROM = rawFrom.includes("<") ? rawFrom : `${brandConfig.displayName} <${rawFrom}>`;
 const APP_BASE_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
 
 export async function POST(request: NextRequest) {
@@ -42,14 +45,15 @@ export async function POST(request: NextRequest) {
     const resetLink = `${APP_BASE_URL}/reset-password?token=${rawToken}`;
 
     // Send email via Resend — instantiated lazily so build-time env is not required
+    const school = getSchoolConfig();
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: FROM,
       to: user.email,
-      subject: "Password Reset — Kigumo Bendera Dorms",
+      subject: `Password Reset — ${brandConfig.displayName}`,
       html: `
         <p>Hello ${user.name},</p>
-        <p>A password reset was requested for your account on the Kigumo Bendera Dorms system.</p>
+        <p>A password reset was requested for your ${brandConfig.displayName} account (${school.schoolName}).</p>
         <p>
           <a href="${resetLink}" style="background:#14213D;color:#FDFDFC;padding:10px 20px;text-decoration:none;border-radius:4px;font-family:sans-serif;">
             Reset My Password
@@ -57,7 +61,7 @@ export async function POST(request: NextRequest) {
         </p>
         <p>This link expires in <strong>1 hour</strong>.</p>
         <p>If you did not request this, ignore this email — your password has not changed.</p>
-        <p style="color:#888;font-size:12px;">Kigumo Bendera Senior School — Dorm Management System</p>
+        <p style="color:#888;font-size:12px;">${school.schoolName} · ${brandConfig.poweredBy}</p>
       `,
     }).catch((err: unknown) => {
       // Log but don't fail the request — email is best-effort (never log token or link)
