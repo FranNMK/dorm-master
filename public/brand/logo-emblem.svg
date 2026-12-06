@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Dorm-Master circular emblem">
+  <defs>
+    <path id="topArc" d="M 81 256 A 175 175 0 0 1 431 256"/>
+    <path id="bottomArc" d="M 52 256 A 204 204 0 0 0 460 256"/>
+  </defs>
+  <circle cx="256" cy="256" r="248" fill="#14213D"/>
+  <circle cx="256" cy="256" r="234" fill="none" stroke="#E8A33D" stroke-width="4"/>
+  <circle cx="256" cy="256" r="144" fill="none" stroke="#E8A33D" stroke-width="4"/>
+  <circle cx="66" cy="256" r="6.5" fill="#E8A33D"/>
+  <circle cx="446" cy="256" r="6.5" fill="#E8A33D"/>
+  <g transform="translate(134.4, 110.4) scale(3.8)">
+    <path d="M17 26L32 14L47 26V51H17Z" fill="#FDFDFC"/>
+    <path d="M11.5 27L32 10.5L52.5 27" fill="none" stroke="#E8A33D" stroke-width="5.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <circle cx="32" cy="23.5" r="3.2" fill="#14213D"/>
+    <path d="M22.5 31H25.5V51H22.5ZM38.5 31H41.5V51H38.5ZM22.5 34.5H41.5V38H22.5ZM22.5 43.5H41.5V47H22.5ZM25.5 47H38.5V51H25.5Z" fill="#14213D"/>
+  </g>
+  <text font-family="'Inter Display', 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="42" font-weight="800" letter-spacing="0.06em" fill="#FDFDFC" text-anchor="middle">
+    <textPath href="#topArc" startOffset="50%">DORM<tspan fill="#E8A33D">-</tspan>MASTER</textPath>
+  </text>
+  <text font-family="'Inter Display', 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" letter-spacing="0.08em" fill="#FDFDFC" text-anchor="middle">
+    <textPath href="#bottomArc" startOffset="50%">EVERY BED, ACCOUNTED FOR</textPath>
+  </text>
+  <text x="256" y="348" text-anchor="middle" font-family="'Inter Display', 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" letter-spacing="0.16em" fill="#FDFDFC">SINCE 2026</text>
+</svg>

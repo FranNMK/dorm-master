@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Dorm-Master logo mark">
+  <circle cx="32" cy="32" r="31" fill="#14213D"/>
+  <path d="M17 26L32 14L47 26V51H17Z" fill="#FDFDFC"/>
+  <path d="M11.5 27L32 10.5L52.5 27" fill="none" stroke="#E8A33D" stroke-width="5.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <circle cx="32" cy="23.5" r="3.2" fill="#14213D"/>
+  <path d="M22.5 31H25.5V51H22.5ZM38.5 31H41.5V51H38.5ZM22.5 34.5H41.5V38H22.5ZM22.5 43.5H41.5V47H22.5ZM25.5 47H38.5V51H25.5Z" fill="#14213D"/>
+</svg>
