@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: mysql://ci_user:ci_dummy_pass@localhost:3306/kbss_ci
+      SESSION_SECRET: ci-dummy-session-secret-minimum-32-chars
+      APP_BASE_URL: http://localhost:3000
+      RESEND_API_KEY: re_ci_dummy_key
+      RESEND_FROM: noreply@example.invalid
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Jest tests
+        run: npm test
+
+      - name: Next.js production build
+        run: npm run build

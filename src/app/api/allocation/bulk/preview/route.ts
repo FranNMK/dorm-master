@@ -18,37 +18,21 @@ import { prisma } from "@/lib/db";
 import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole, BedCategory } from "@prisma/client";
 import { runAllocator } from "@/lib/allocator";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { bulkPreviewSchema } from "@/lib/validators";
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { classCode, yearId, primaryCategory, dormCodes, seed } = body as {
-    classCode: string;
-    yearId: number;
-    primaryCategory: string;
-    dormCodes?: string[];
-    seed?: number;
-  };
-
-  if (!classCode?.trim() || !yearId || !primaryCategory) {
-    return NextResponse.json(
-      { error: "classCode, yearId, and primaryCategory are required" },
-      { status: 400 }
-    );
-  }
+  const { classCode, yearId, primaryCategory, dormCodes, seed } = await parseJsonBody(
+    request,
+    bulkPreviewSchema
+  );
 
   if (primaryCategory === BedCategory.single) {
     return NextResponse.json(
       { error: "primaryCategory cannot be 'single'. Use the Special Bed Assignment screen for single beds." },
-      { status: 400 }
-    );
-  }
-
-  if (!Object.values(BedCategory).includes(primaryCategory as BedCategory)) {
-    return NextResponse.json(
-      { error: `Invalid primaryCategory. Must be one of: ${Object.values(BedCategory).join(", ")}` },
       { status: 400 }
     );
   }
@@ -108,4 +92,4 @@ export async function POST(request: NextRequest) {
   const result = runAllocator(students, beds, primaryCategory as BedCategory, seed);
 
   return NextResponse.json(result);
-}
+});

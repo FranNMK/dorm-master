@@ -13,8 +13,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { assignBedSchema } from "@/lib/validators";
 
-export async function GET(request: NextRequest) {
+export const GET = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
@@ -74,21 +76,13 @@ export async function GET(request: NextRequest) {
   ]);
 
   return NextResponse.json({ allocations, total, page, limit });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { stAdmNo, bedNo, yearId } = body;
-
-  if (!stAdmNo?.trim() || !bedNo?.trim() || !yearId) {
-    return NextResponse.json(
-      { error: "stAdmNo, bedNo, and yearId are required" },
-      { status: 400 }
-    );
-  }
+  const { stAdmNo, bedNo, yearId } = await parseJsonBody(request, assignBedSchema);
 
   // Check student exists and is active
   const student = await prisma.student.findUnique({ where: { stAdmNo: stAdmNo.trim() } });
@@ -172,4 +166,4 @@ export async function POST(request: NextRequest) {
   ]);
 
   return NextResponse.json(assignment, { status: 201 });
-}
+});

@@ -5,11 +5,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { updateUserSchema } from "@/lib/validators";
 
 interface Params { params: { id: string } }
 
-export async function GET(_req: NextRequest, { params }: Params) {
+export const GET = withErrorHandler(async (_req: NextRequest, { params }: Params) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
@@ -20,21 +22,16 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
   return NextResponse.json(user);
-}
+});
 
-export async function PATCH(request: NextRequest, { params }: Params) {
+export const PATCH = withErrorHandler(async (request: NextRequest, { params }: Params) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
   const user = await prisma.user.findUnique({ where: { id: Number(params.id) } });
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-  const body = await request.json();
-  const { role, dormScope, name } = body;
-
-  if (role && !Object.values(UserRole).includes(role as UserRole)) {
-    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
-  }
+  const { role, dormScope, name } = await parseJsonBody(request, updateUserSchema);
 
   const actor = await getSessionUser();
 
@@ -42,9 +39,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const u = await tx.user.update({
       where: { id: Number(params.id) },
       data: {
-        ...(role !== undefined && { role: role as UserRole }),
-        ...(dormScope !== undefined && { dormScope }),
-        ...(name !== undefined && { name: name.trim() }),
+        ...(role !== undefined && { role }),
+        ...(dormScope !== undefined && { dormScope: dormScope ?? Prisma.JsonNull }),
+        ...(name !== undefined && { name }),
       },
       select: { id: true, email: true, name: true, role: true, dormScope: true },
     });
@@ -68,4 +65,4 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   });
 
   return NextResponse.json(updated);
-}
+});

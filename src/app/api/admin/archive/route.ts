@@ -18,21 +18,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
 import { Prisma, UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { archiveSchema } from "@/lib/validators";
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { class: cClass, stream, yearId, stAdmNo } = body;
-
-  // Require at least one filter
-  if (!cClass && !stAdmNo?.length && !yearId) {
-    return NextResponse.json(
-      { error: "At least one filter (class, yearId, or stAdmNo) is required" },
-      { status: 400 },
-    );
-  }
+  const { class: cClass, stream, yearId, stAdmNo } = await parseJsonBody(
+    request,
+    archiveSchema
+  );
 
   const where = {
     status: "active" as const,
@@ -105,4 +101,4 @@ export async function POST(request: NextRequest) {
   const studentResult = results[occupiedBedNos.length > 0 ? 2 : 1] as { count: number };
 
   return NextResponse.json({ archived: studentResult.count });
-}
+});

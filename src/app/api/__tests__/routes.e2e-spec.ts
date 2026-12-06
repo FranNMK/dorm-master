@@ -394,4 +394,40 @@ describe("API Route Handlers (e2e-spec)", () => {
       expect(res.status).toBe(403);
     });
   });
+
+  // ── 7. Zod validation & safe error handling ──────────────────────────────
+  describe("Validation and error handling", () => {
+    beforeEach(() => {
+      mockGetSession.mockResolvedValue(ADMIN_SESSION);
+    });
+
+    it("returns 400 on invalid Zod payload without touching DB", async () => {
+      const res = await promotePOST(
+        jsonReq("http://localhost/api/admin/promote", "POST", { class: "INVALID" })
+      );
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.error).toBeTruthy();
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 JSON without leaking stack trace when DB throws unexpectedly", async () => {
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      mockPrisma.student.updateMany.mockResolvedValue({ count: 0 });
+      mockPrisma.auditLog.create.mockResolvedValue({ id: 99 });
+      mockPrisma.$transaction.mockRejectedValueOnce(new Error("SENSITIVE_INTERNAL_TRACE"));
+
+      try {
+        const res = await promotePOST(
+          jsonReq("http://localhost/api/admin/promote", "POST", { class: "F3" })
+        );
+        expect(res.status).toBe(500);
+        const data = await res.json();
+        expect(data).toEqual({ error: "Internal server error" });
+        expect(JSON.stringify(data)).not.toContain("SENSITIVE_INTERNAL_TRACE");
+      } finally {
+        errSpy.mockRestore();
+      }
+    });
+  });
 });

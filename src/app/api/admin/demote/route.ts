@@ -16,6 +16,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { demoteSchema } from "@/lib/validators";
 
 const PREV_CLASS: Record<string, string | null> = {
   F4: "F3",
@@ -25,16 +27,14 @@ const PREV_CLASS: Record<string, string | null> = {
   G10: null, // cannot demote further
 };
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { class: cClass, stream, yearId, stAdmNo } = body;
-
-  if (!cClass) {
-    return NextResponse.json({ error: "class is required" }, { status: 400 });
-  }
+  const { class: cClass, stream, yearId, stAdmNo } = await parseJsonBody(
+    request,
+    demoteSchema
+  );
 
   const prevClass = PREV_CLASS[cClass];
   if (prevClass === null) {
@@ -69,4 +69,4 @@ export async function POST(request: NextRequest) {
   ]);
 
   return NextResponse.json({ demoted: updated.count, from: cClass, to: prevClass });
-}
+});

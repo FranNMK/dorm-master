@@ -26,8 +26,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { bulkStudentsSchema } from "@/lib/validators";
 
-const VALID_CLASSES = ["F3", "F4", "G10", "G11", "G12"] as const;
 const CBC_CLASSES = new Set(["G10", "G11", "G12"]);
 // G10 assessment number is optional — G11 and G12 require it
 const ASSESSMENT_REQUIRED_CLASSES = new Set(["G11", "G12"]);
@@ -46,38 +47,11 @@ interface RowError {
   reason: string;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  let body: { rows: UploadRow[]; classCode: string; yearId: number };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const { rows, classCode, yearId } = body;
-
-  // ── Basic body validation ────────────────────────────────────────────────
-  if (!classCode || !VALID_CLASSES.includes(classCode as (typeof VALID_CLASSES)[number])) {
-    return NextResponse.json(
-      { error: `classCode must be one of: ${VALID_CLASSES.join(", ")}` },
-      { status: 400 }
-    );
-  }
-
-  if (!yearId || typeof yearId !== "number") {
-    return NextResponse.json({ error: "yearId is required and must be a number" }, { status: 400 });
-  }
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return NextResponse.json({ error: "rows must be a non-empty array" }, { status: 400 });
-  }
-
-  if (rows.length > 1000) {
-    return NextResponse.json({ error: "Maximum 1000 rows per upload" }, { status: 400 });
-  }
+  const { rows, classCode, yearId } = await parseJsonBody(request, bulkStudentsSchema);
 
   // ── Verify academic year exists ─────────────────────────────────────────
   const year = await prisma.academicYear.findUnique({ where: { yearId } });
@@ -178,4 +152,4 @@ export async function POST(request: NextRequest) {
     { inserted: insertedCount, skipped: skippedCount, errors },
     { status: 200 }
   );
-}
+});

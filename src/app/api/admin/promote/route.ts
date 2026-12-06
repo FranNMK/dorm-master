@@ -16,6 +16,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { promoteSchema } from "@/lib/validators";
 
 const NEXT_CLASS: Record<string, string | null> = {
   F3: "F4",
@@ -25,16 +27,14 @@ const NEXT_CLASS: Record<string, string | null> = {
   G12: null, // graduation
 };
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { class: cClass, stream, yearId, stAdmNo, confirmGraduated = false } = body;
-
-  if (!cClass) {
-    return NextResponse.json({ error: "class is required" }, { status: 400 });
-  }
+  const { class: cClass, stream, yearId, stAdmNo, confirmGraduated } = await parseJsonBody(
+    request,
+    promoteSchema
+  );
 
   const nextClass = NEXT_CLASS[cClass];
 
@@ -99,4 +99,4 @@ export async function POST(request: NextRequest) {
   ]);
 
   return NextResponse.json({ promoted: updated.count, from: cClass, to: nextClass });
-}
+});

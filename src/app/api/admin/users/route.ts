@@ -5,10 +5,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser } from "@/lib/auth";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { createUserSchema } from "@/lib/validators";
 
-export async function GET(request: NextRequest) {
+export const GET = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
@@ -28,27 +30,19 @@ export async function GET(request: NextRequest) {
   ]);
 
   return NextResponse.json({ users, total, page, limit });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { email, name, password, role, dormScope } = body;
+  const { email, name, password, role, dormScope } = await parseJsonBody(
+    request,
+    createUserSchema
+  );
+  const normalizedEmail = email.toLowerCase();
 
-  if (!email?.trim() || !name?.trim() || !password || !role) {
-    return NextResponse.json(
-      { error: "email, name, password, and role are required" },
-      { status: 400 },
-    );
-  }
-
-  if (!Object.values(UserRole).includes(role as UserRole)) {
-    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
-  }
-
-  const existing = await prisma.user.findUnique({ where: { email } });
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (existing) {
     return NextResponse.json({ error: "A user with this email already exists" }, { status: 409 });
   }
@@ -60,11 +54,11 @@ export async function POST(request: NextRequest) {
   const user = await prisma.$transaction(async (tx) => {
     const newUser = await tx.user.create({
       data: {
-        email: email.trim().toLowerCase(),
-        name: name.trim(),
+        email: normalizedEmail,
+        name,
         passwordHash,
-        role: role as UserRole,
-        dormScope: dormScope ?? null,
+        role,
+        dormScope: dormScope ?? Prisma.JsonNull,
       },
       select: { id: true, email: true, name: true, role: true, dormScope: true, createdAt: true },
     });
@@ -83,4 +77,4 @@ export async function POST(request: NextRequest) {
   });
 
   return NextResponse.json(user, { status: 201 });
-}
+});

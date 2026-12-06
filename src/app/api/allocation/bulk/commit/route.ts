@@ -22,26 +22,17 @@ import { prisma } from "@/lib/db";
 import { requireRole, getSessionUser, getSessionDormScope } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import type { AllocatedPair } from "@/lib/allocator";
+import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
+import { bulkCommitSchema } from "@/lib/validators";
 
-export async function POST(request: NextRequest) {
+export const POST = withErrorHandler(async (request: NextRequest) => {
   const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
   if (denied) return denied;
 
-  const body = await request.json();
-  const { allocated, yearId, seed, classCode, primaryCategory } = body as {
-    allocated: AllocatedPair[];
-    yearId: number;
-    seed: number;
-    classCode: string;
-    primaryCategory: string;
-  };
-
-  if (!allocated?.length || !yearId) {
-    return NextResponse.json(
-      { error: "allocated array and yearId are required" },
-      { status: 400 }
-    );
-  }
+  const { allocated, yearId, seed, classCode, primaryCategory } = await parseJsonBody(
+    request,
+    bulkCommitSchema
+  );
 
   const [user, scope] = await Promise.all([getSessionUser(), getSessionDormScope()]);
 
@@ -153,4 +144,4 @@ export async function POST(request: NextRequest) {
   ]);
 
   return NextResponse.json({ committed: validPairs.length, conflicts });
-}
+});
