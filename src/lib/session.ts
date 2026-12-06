@@ -1,7 +1,7 @@
 /**
  * Custom session management using signed JWT cookies (jose library).
  *
- * - Session stored in an httpOnly, sameSite=lax cookie named "kbss_session"
+ * - Session stored in an httpOnly, sameSite=lax cookie named "dorm_master_session"
  * - Signed with SESSION_SECRET (HS256) — tamper-proof
  * - 8-hour expiry by default; renewed on each request
  *
@@ -12,7 +12,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 
-const COOKIE_NAME = "kbss_session";
+const COOKIE_NAME = "dorm_master_session";
 const SESSION_DURATION_SECONDS = 8 * 60 * 60; // 8 hours
 
 function getSecret(): Uint8Array {

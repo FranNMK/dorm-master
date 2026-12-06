@@ -37,7 +37,7 @@ describe("requireRole()", () => {
   describe("when the user has the wrong role", () => {
     it("returns 403 when dorm_master calls admin-only endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 1, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master,
+        userId: 1, email: "dm@dorm-master-demo.local", name: "DM", role: UserRole.dorm_master,
       });
       const result = await requireRole([UserRole.admin]);
       expect(result!.status).toBe(403);
@@ -45,7 +45,7 @@ describe("requireRole()", () => {
 
     it("returns 403 when unassigned user calls any protected endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 2, email: "u@kbss.ac.ke", name: "U", role: UserRole.unassigned,
+        userId: 2, email: "u@dorm-master-demo.local", name: "U", role: UserRole.unassigned,
       });
       const result = await requireRole([UserRole.admin, UserRole.dorm_master]);
       expect(result!.status).toBe(403);
@@ -62,14 +62,14 @@ describe("requireRole()", () => {
 
     it("returns null when dorm_master calls a shared endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 4, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master,
+        userId: 4, email: "dm@dorm-master-demo.local", name: "DM", role: UserRole.dorm_master,
       });
       expect(await requireRole([UserRole.admin, UserRole.dorm_master])).toBeNull();
     });
 
     it("returns null when admin calls a shared endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 5, email: "a@kbss.ac.ke", name: "A", role: UserRole.admin,
+        userId: 5, email: "a@dorm-master-demo.local", name: "A", role: UserRole.admin,
       });
       expect(await requireRole([UserRole.admin, UserRole.dorm_master])).toBeNull();
     });

@@ -1,6 +1,6 @@
-# System Design — Kigumo Bendera Dorms (`kbss-dorm-system`)
+# System Design — Dorm Master (`dorm-master`)
 
-This document explains the architectural, database, authentication, algorithmic, and security decisions behind the **Kigumo Bendera Dorms** system as implemented in the repository.
+This document explains the architectural, database, authentication, algorithmic, and security decisions behind **Dorm Master** (originally **Kigumo Bendera Dorms** / `kbss-dorm-system`, piloted at **Kigumo Bendera Senior School**) as implemented in the repository.
 
 ---
 
@@ -25,7 +25,14 @@ This document explains the architectural, database, authentication, algorithmic,
 - **Why:** Auth0 (`@auth0/nextjs-auth0` v4) was initially integrated in commit `9b6e973`, but later replaced in commit `57cbbf5`. External OAuth/Auth0 adds third-party tenant setup friction for school staff accounts, increases middleware bundle size (`~96.8 kB` down to `~34.7 kB`), and requires managing external claims (`app_metadata.role`) synced into the local `Users` table.
 - **What:** Self-contained email + password authentication backed directly by the `Users` table in TiDB.
 - **Where:** `src/lib/session.ts`, `src/lib/auth.ts`, `src/middleware.ts`, `src/app/api/auth/*`, `src/app/(login|forgot-password|reset-password)/page.tsx`.
-- **How:** Passwords are hashed with `bcryptjs` (cost 12). Login (`POST /api/auth/login`) issues a signed HS256 JWT stored in an `httpOnly`, `sameSite=lax` cookie (`kbss_session`, 8-hour TTL) using `jose`. Password resets use 32-byte random hex tokens (`resetToken`, 1-hour `resetExpiry`) emailed via Resend.
+- **How:** Passwords are hashed with `bcryptjs` (cost 12). Login (`POST /api/auth/login`) issues a signed HS256 JWT stored in an `httpOnly`, `sameSite=lax` cookie (`dorm_master_session`, 8-hour TTL) using `jose`. Password resets use 32-byte random hex tokens (`resetToken`, 1-hour `resetExpiry`) emailed via Resend.
+
+### ADR-04: Rebrand to `dorm-master` and Brand-vs-School Configuration Separation
+
+- **Why:** The boarding, bed-allocation, and duty-management workflows apply to any boarding secondary school, and the primary day-to-day users are dorm masters. Separating product branding from school identity prepares the codebase for future multi-school support without prematurely introducing multi-tenancy or database migrations before the pilot deployment stabilizes.
+- **What:** Rebranded the product slug to `dorm-master` (`Dorm Master`) and introduced [`src/config/brand.ts`](../src/config/brand.ts) alongside [`src/config/school.ts`](../src/config/school.ts) (`SchoolConfig` + `getSchoolConfig()`), keeping **Kigumo Bendera Senior School** as the active pilot school.
+- **Where:** `src/config/brand.ts`, `src/config/school.ts`, `src/app/layout.tsx`, `src/app/(public)/*`, `src/app/login/page.tsx`, `src/components/layout/DashboardLayoutClient.tsx`, `src/components/reports/ReportShell.tsx`, `src/app/api/reports/[report]/export/route.ts`, `src/app/api/auth/reset-request/route.ts`, `src/lib/session.ts`, `src/lib/logger.ts`.
+- **How & Trade-offs:** Report/print headers and Excel headings read the active school from `getSchoolConfig()`, while footers, page metadata, emails, and workbook creators read from `brandConfig`. Replacing the static `schoolConfig` object with a database-backed `School` lookup later will require minimal refactoring at call sites. Renaming the session cookie from `kbss_session` to `dorm_master_session` invalidates existing browser sessions once on upgrade. Database names, environment variable names, and school asset tags were intentionally left unchanged to avoid breaking live infrastructure.
 
 ---
 
@@ -96,7 +103,7 @@ erDiagram
 
 ## 4. Security Model
 
-- **Transport & Cookie Security:** `kbss_session` is `httpOnly`, `sameSite=lax`, and `secure` in production, signed with `SESSION_SECRET` (validated to be >= 32 chars in `src/lib/session.ts`).
+- **Transport & Cookie Security:** `dorm_master_session` is `httpOnly`, `sameSite=lax`, and `secure` in production, signed with `SESSION_SECRET` (validated to be >= 32 chars in `src/lib/session.ts`).
 - **Middleware Gate (`src/middleware.ts`):** Protects `/dashboard/*` (redirects to `/login`) and `/api/*` excluding `/api/auth/*` (returns `401` JSON).
 - **Server-Side RBAC (`src/lib/auth.ts`):** Every route calls `requireRole([...])`. Admin-only endpoints (`promote`, `demote`, `archive`, `audit`, `users`, `bulk-delete`, `bulk-reassign-year`, `dorm`/`academic-year` mutations) reject `dorm_master` and `unassigned` callers with `403`.
 - **Server-Side Dorm Scope (`getSessionDormScope`):** `dorm_master` callers are restricted to `Users.dormScope` (`string[]`) across dorms, cubes, beds, allocations, secretaries, analytics, reports, and assigned students; empty or null `dormScope` grants access to zero dorms.

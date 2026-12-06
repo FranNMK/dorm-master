@@ -6,12 +6,13 @@
  *
  * Usage (server-side only):
  *   import { logger } from "@/lib/logger";
- *   logger.info("login_success", { email: "admin@kbss.ac.ke", ip: "127.0.0.1" });
+ *   logger.info("login_success", { email: "admin@dorm-master.example", ip: "127.0.0.1" });
  *   logger.warn("login_failed",  { email: "bad@test.com", ip: "10.0.0.1" });
  *   logger.error("db_error",     { message: "Connection refused" });
  */
 import fs from "fs";
 import path from "path";
+import { brandConfig } from "@/config/brand";
 
 const LOG_DIR = path.join(process.cwd(), "logs");
 const LOG_FILE = path.join(LOG_DIR, "app.log");
@@ -19,7 +20,13 @@ const LOG_FILE = path.join(LOG_DIR, "app.log");
 function write(level: "info" | "warn" | "error", event: string, meta: Record<string, unknown>) {
   let entry: string;
   try {
-    entry = JSON.stringify({ ts: new Date().toISOString(), level, event, ...meta });
+    entry = JSON.stringify({
+      ts: new Date().toISOString(),
+      service: brandConfig.productName,
+      level,
+      event,
+      ...meta,
+    });
 
     // Print to stdout/stderr (visible in terminal / Vercel production logs)
     if (level === "error") {

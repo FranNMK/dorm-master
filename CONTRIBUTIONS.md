@@ -1,6 +1,6 @@
 # Contributions & Attribution
 
-This document records repository commit activity and provides a structured template for personal authorship and AI-assistance attribution for the Kigumo Bendera Dorms (`kbss-dorm-system`) capstone submission.
+This document records repository commit activity and provides a structured template for personal authorship and AI-assistance attribution for the **Dorm Master** (`dorm-master`, originally Kigumo Bendera Dorms / `kbss-dorm-system`) capstone submission.
 
 ---
 

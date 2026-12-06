@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
   return {
     title: student
-      ? `Edit ${student.stName} — Kigumo Bendera Dorms`
-      : "Edit Student — Kigumo Bendera Dorms",
+      ? `Edit ${student.stName}`
+      : "Edit Student",
   };
 }
 

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 import {
   PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -155,6 +157,7 @@ export default function DashboardPage() {
   const dataCards  = MENU_CARDS.filter((c) => !c.adminOnly && c.href !== "/dashboard/reports");
   const reportCard = MENU_CARDS.filter((c) => c.href === "/dashboard/reports");
   const adminCards = MENU_CARDS.filter((c) => c.adminOnly);
+  const school = getSchoolConfig();
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -162,7 +165,7 @@ export default function DashboardPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-primary">Dashboard</h1>
         <p className="text-neutral-text/70 mt-1 text-sm">
-          Kigumo Bendera Senior School — Dorm Management System
+          {school.schoolName} &middot; {brandConfig.displayName}
         </p>
       </div>
 

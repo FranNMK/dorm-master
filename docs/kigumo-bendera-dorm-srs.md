@@ -1,3 +1,5 @@
+> **Historical document:** This file describes the original Auth0-based plan; see [`docs/SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current custom session auth design.
+
 # Software Requirements Specification
 ## Kigumo Bendera Senior School — Dorm Management System (Web Edition)
 

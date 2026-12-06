@@ -1,12 +1,20 @@
-# Kigumo Bendera Dorms (`kbss-dorm-system`)
-
-Web-based boarding and dormitory management system for **Kigumo Bendera Senior School**, built to replace a legacy Microsoft Access database.
+<div align="center">
+  <img src="public/brand/logo-emblem.svg" alt="Dorm Master emblem" width="120" height="120" />
+  <h1>Dorm Master (<code>dorm-master</code>)</h1>
+  <p>Web-based boarding and dormitory management system — piloted at <strong>Kigumo Bendera Senior School</strong> to replace a legacy Microsoft Access database.</p>
+</div>
 
 ---
 
 ## Problem Statement
 
-Managing boarding facilities with a standalone desktop MS Access file creates single-device bottlenecks, no concurrent multi-staff access, manual bed allocation conflicts, no audit trail for year-end class promotions/archiving, and no role-based privacy controls for sensitive student accommodation notes. This application moves those workflows into a browser-accessible, role-guarded web platform backed by a cloud MySQL-compatible database.
+Managing boarding facilities with a standalone desktop MS Access file creates single-device bottlenecks, no concurrent multi-staff access, manual bed allocation conflicts, no audit trail for year-end class promotions/archiving, and no role-based privacy controls for sensitive student accommodation notes. Dorm Master moves those workflows into a browser-accessible, role-guarded web platform backed by a cloud MySQL-compatible database.
+
+---
+
+## Naming History
+
+This project began as **Kigumo Bendera Dorms** (`kbss-dorm-system`) for **Kigumo Bendera Senior School**, which remains the pilot school and first tenant. It was renamed **Dorm Master** (`dorm-master`) because the boarding, bed-allocation, and duty-management workflows apply to any boarding school and the primary day-to-day users are dorm masters. The application is currently single-school (configured via [`src/config/school.ts`](src/config/school.ts)); see [`docs/HISTORY.md`](docs/HISTORY.md) for the full rename timeline and compatibility notes.
 
 ---
 
@@ -21,9 +29,9 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
 ## Live Deployment & Demo Access
 
 - **Live URL:** <!-- TODO(frank): add deployed Vercel production URL -->
-- **Demo Admin Email:** `demo-admin@kbss-demo.local` *(seeded only when `ALLOW_SEED=true` on a disposable demo database)*
+- **Demo Admin Email:** `demo-admin@dorm-master-demo.local` *(seeded only when `ALLOW_SEED=true` on a disposable demo database)*
 - **Demo Admin Password:** <!-- TODO(frank): add demo-only password or instruct reviewers where to obtain DEMO_ADMIN_PASSWORD -->
-- **Demo Dorm Master Email:** `demo-dormmaster@kbss-demo.local` *(scoped to `DEMO_NORTH`, `DEMO_EAST`)*
+- **Demo Dorm Master Email:** `demo-dormmaster@dorm-master-demo.local` *(scoped to `DEMO_NORTH`, `DEMO_EAST`)*
 - **Demo Dorm Master Password:** <!-- TODO(frank): add demo-only password or instruct reviewers where to obtain DEMO_DORMMASTER_PASSWORD -->
 
 > **Warning:** Demo accounts are strictly for a disposable demo database. Never run `npm run db:seed` against production data.
@@ -32,8 +40,9 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
 
 ## Implemented Features (Verified in Code)
 
-- **Authentication & RBAC:** Email + password login (`POST /api/auth/login`), logout (`POST /api/auth/logout`), password reset via Resend (`POST /api/auth/reset-request`, `POST /api/auth/reset-confirm`), signed HS256 JWT `httpOnly` session cookie (`kbss_session`, 8-hour expiry), and three roles (`admin`, `dorm_master`, `unassigned`).
+- **Authentication & RBAC:** Email + password login (`POST /api/auth/login`), logout (`POST /api/auth/logout`), password reset via Resend (`POST /api/auth/reset-request`, `POST /api/auth/reset-confirm`), signed HS256 JWT `httpOnly` session cookie (`dorm_master_session`, 8-hour expiry), and three roles (`admin`, `dorm_master`, `unassigned`).
 - **Dorm-Scoped Access Control:** `dorm_master` accounts can be restricted to specific `dormCode` values via `Users.dormScope`, enforced server-side on dorm, cube, bed, student, allocation, secretary, analytics, and report endpoints.
+- **Brand vs. School Configuration:** Product branding ([`src/config/brand.ts`](src/config/brand.ts)) is separated from active school details ([`src/config/school.ts`](src/config/school.ts)) across page metadata, report print headers/footers, Excel exports, and password reset emails.
 - **Student Management:** Create, search, filter (class, stream, academic year, active/archived), and edit students (`F3`, `F4`, `G10`, `G11`, `G12`; optional/required CBC `assessmentNo`); Excel/CSV bulk upload wizard (`BulkUploadModal` using `exceljs` and `papaparse`); bulk delete; bulk academic year reassignment.
 - **Dorms, Cubes & Beds:** CRUD plus bulk cube creation (`POST /api/cubes/bulk`) and bulk bed creation (`POST /api/beds/bulk`), cube-dorm consistency validation (FR-11), bed repair tracking (`ok` / `needs_repair`), and bed categories (`lower_odd`, `upper_even`, `single`).
 - **Bed Allocation & History:**
@@ -41,7 +50,7 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
   - Automatic bulk allocator (`src/lib/allocator.ts`) with stream interleaving, `lower_odd` ↔ `upper_even` fallback, 3-bed gap separation check and swap repair within each dorm, and preview-before-commit (`/dashboard/allocation/bulk`).
   - Dedicated Special Bed Assignment workflow (`/dashboard/allocation/special`) for `requiresSingleBed` students and `single` beds, with `specialNeedNote` restricted to `admin` callers.
 - **Secretaries, Prefects & Cleaning Management:** Year-scoped `DormSecretary` and `Prefect` roles, school-wide `CleaningArea` records, year-scoped `CleaningGroup` records supervised by active Prefects, and idempotent random mass assignment (`POST /api/cleaner-assignments/mass-assign`) excluding active Prefects and Secretaries.
-- **Reports & Excel Export:** 7 reports (`beds-per-class`, `beds-per-dorm`, `unoccupied-beds`, `beds-for-repair`, `dorm-secretaries`, `dorm-cleaners`, `class-lists`) with print layout and `.xlsx` export via `exceljs`.
+- **Reports & Excel Export:** 7 reports (`beds-per-class`, `beds-per-dorm`, `unoccupied-beds`, `beds-for-repair`, `dorm-secretaries`, `dorm-cleaners`, `class-lists`) with print layout (school heading + `Powered by Dorm Master` footer) and `.xlsx` export via `exceljs`.
 - **Analytics Dashboard:** KPI cards and Recharts visualizations (`Bed Occupancy`, `Beds Per Dorm`, `Students Per Class`) via `GET /api/analytics`.
 - **Admin Operations:** Academic year management, previewable bulk Promote / Demote / Archive actions, immutable `AuditLog` viewer, and Staff User management.
 
@@ -52,9 +61,9 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
 | Layer | Technology | Notes |
 |---|---|---|
 | Framework | Next.js 14.2.35 (App Router), React 18, TypeScript 5 | Full-stack monolith |
-| Styling & Charts | Tailwind CSS 3.4, Recharts 3.11 | Responsive UI & dashboard charts |
+| Styling & Charts | Tailwind CSS 3.4, Recharts 3.11 | Responsive UI & dashboard charts (flat `#14213D` / `#FDFDFC` / `#E8A33D` palette) |
 | Database & ORM | TiDB Serverless (MySQL-compatible), Prisma 5.22.0 | Schema in `prisma/schema.prisma` |
-| Authentication | Custom session auth (`jose` HS256 JWT + `bcryptjs`) | Replaced earlier Auth0 setup |
+| Authentication | Custom session auth (`jose` HS256 JWT + `bcryptjs`) | Not Auth0; replaced earlier Auth0 setup |
 | Email | Resend 6.26 | Password reset emails |
 | Validation | Zod 4.6 | Schema validation on risky API routes |
 | Spreadsheets | `exceljs` 4.4, `papaparse` 5.7 | Report exports & bulk student import |
@@ -69,7 +78,9 @@ The application is a **Next.js 14 App Router monolith**:
 
 - **UI Layer:** Public pages under `src/app/(public)/`, authentication pages (`/login`, `/forgot-password`, `/reset-password`), and staff dashboard pages under `src/app/dashboard/`.
 - **API Layer:** REST-style Route Handlers under `src/app/api/*` communicating directly with TiDB Serverless via the Prisma singleton in `src/lib/db.ts`.
-- **Edge/Request Guard:** `src/middleware.ts` verifies the `kbss_session` cookie on `/dashboard/*` and `/api/*` (excluding `/api/auth/*` and static assets), redirecting unauthenticated page requests to `/login` and returning `401` JSON for unauthenticated API calls.
+- **Edge/Request Guard:** `src/middleware.ts` verifies the `dorm_master_session` cookie on `/dashboard/*` and `/api/*` (excluding `/api/auth/*` and static assets), redirecting unauthenticated page requests to `/login` and returning `401` JSON for unauthenticated API calls.
+
+See [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) for ADRs, the Mermaid ER diagram, and security details.
 
 ---
 
@@ -112,13 +123,13 @@ Open `http://localhost:3000`.
 
 ## Environment Variables
 
-See `.env.example` for the runtime variables required by the application:
+See [`.env.example`](.env.example) for the runtime variables required by the application (environment variable names are unchanged from the initial release):
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | Yes | MySQL/TiDB Serverless connection string |
-| `SESSION_SECRET` | Yes | Signing secret for `kbss_session` JWT (minimum 32 characters) |
-| `APP_BASE_URL` | Yes | Base URL used to construct password reset links (no trailing slash) |
+| `SESSION_SECRET` | Yes | Signing secret for `dorm_master_session` JWT (minimum 32 characters) |
+| `APP_BASE_URL` | Yes | Base URL used to construct metadata and password reset links (no trailing slash) |
 | `RESEND_API_KEY` | For password reset email | Resend API key used by `/api/auth/reset-request` |
 | `RESEND_FROM` | For password reset email | Verified sender email address in Resend |
 
@@ -176,20 +187,23 @@ Latest verified run in this repo: **6 test suites passed, 54 tests passed**.
 ```text
 .
 ├── .github/workflows/ci.yml   # GitHub Actions CI (Node 20)
-├── docs/                      # SRS, system design, pitch, and planning docs
+├── docs/                      # System design, history, pitch, and historical SRS/plans
 ├── prisma/
 │   ├── schema.prisma          # Database schema (13 models, 7 enums)
 │   └── seed.ts                # Guarded idempotent demo seed script
-├── public/templates/          # Downloadable 8-4-4 and CBC upload templates
+├── public/
+│   ├── brand/                 # Dorm Master emblem, mark, mono, apple-touch, and OG assets
+│   └── templates/             # Downloadable 8-4-4 and CBC upload templates
 ├── scripts/                   # Template generation script
 ├── src/
 │   ├── app/
-│   │   ├── (public)/          # Public pages (/, /about, /contact) & images
+│   │   ├── (public)/          # Public pages (/, /about, /contact) & school images
 │   │   ├── api/               # Next.js Route Handlers (API endpoints)
 │   │   ├── dashboard/         # Authenticated staff dashboard pages
 │   │   ├── login/, forgot-password/, reset-password/
-│   │   └── layout.tsx, globals.css
+│   │   └── layout.tsx, globals.css, icon.svg, favicon.ico
 │   ├── components/            # Shared UI, layout, report, and student components
+│   ├── config/                # brand.ts (Dorm Master) & school.ts (pilot school)
 │   ├── lib/                   # allocator, auth, session, db, logger, validators, api-handler
 │   └── middleware.ts          # Route protection middleware
 ├── jest.config.js
@@ -201,7 +215,8 @@ Latest verified run in this repo: **6 test suites passed, 54 tests passed**.
 
 ## Known Limitations
 
-- **Stateless sessions:** `kbss_session` is an 8-hour HS256 JWT cookie; there are no refresh tokens or server-side token revocation lists (logging out clears the cookie on the client, and role/scope changes take effect on `dormScope` DB lookups immediately while role claims update on next login).
+- **Single-school deployment:** School identity is currently read from `src/config/school.ts`; multi-school tenancy is not yet implemented.
+- **Stateless sessions:** `dorm_master_session` is an 8-hour HS256 JWT cookie (upgraded from `kbss_session`, which invalidates pre-rebrand sessions once); there are no refresh tokens or server-side token revocation lists (logging out clears the cookie on the client, and role/scope changes take effect on `dormScope` DB lookups immediately while role claims update on next login).
 - **Schema sync via `db push`:** The project uses `prisma db push` against TiDB Serverless rather than versioned `prisma migrate` SQL history.
 - **No login throttling / account lockout:** Failed login attempts are logged via `src/lib/logger.ts`, but rate-limiting and account lockout (`failedAttempts` / `lockedUntil`) are not yet implemented.
 - **Password reset token storage:** `Users.resetToken` is stored as a random hex token on the user row rather than a one-way hash.
@@ -210,7 +225,8 @@ Latest verified run in this repo: **6 test suites passed, 54 tests passed**.
 
 ## Roadmap
 
-- Add login attempt throttling and temporary account lockout (15-minute cooldown after 5 failed attempts).
-- Hash password reset tokens before storing in `Users.resetToken`.
-- Adopt Prisma migration history (`prisma migrate`) once schema stabilizes for production upgrades.
-- Expand route-handler test coverage to cleaning-group mass assignment and secretary endpoints.
+- **Multi-school support:** Replace static `src/config/school.ts` with a database-backed `School` model and tenant-scoped queries.
+- **Login throttling & lockout:** Add login attempt throttling and temporary account lockout (15-minute cooldown after 5 failed attempts).
+- **Hashed reset tokens:** Hash password reset tokens before storing in `Users.resetToken`.
+- **Database migrations:** Adopt Prisma migration history (`prisma migrate`) once schema stabilizes for production upgrades.
+- **Test coverage:** Expand route-handler test coverage to cleaning-group mass assignment and secretary endpoints.

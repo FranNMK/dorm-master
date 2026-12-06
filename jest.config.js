@@ -1,5 +1,6 @@
 /** @type {import('jest').Config} */
 const config = {
+  displayName: "dorm-master",
   testEnvironment: "node",
   preset: "ts-jest",
   moduleNameMapper: {

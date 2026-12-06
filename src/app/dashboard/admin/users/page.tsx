@@ -80,7 +80,7 @@ function CreateUserForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
         </div>
         <div>
           <label className="block text-sm font-medium text-neutral-text mb-1">Email <span className="text-accent">*</span></label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@kbss.ac.ke" className={fieldCls} />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@school.ac.ke" className={fieldCls} />
         </div>
         <div>
           <label className="block text-sm font-medium text-neutral-text mb-1">Password <span className="text-accent">*</span></label>

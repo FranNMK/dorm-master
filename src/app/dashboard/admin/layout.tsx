@@ -4,7 +4,7 @@ import { getSessionRole } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export const metadata: Metadata = {
-  title: "Admin — Kigumo Bendera Dorms",
+  title: "Admin",
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
