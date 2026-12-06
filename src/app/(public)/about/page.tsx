@@ -49,7 +49,9 @@ export default function AboutPage() {
         </p>
         <p className="text-neutral-text/75 text-sm leading-relaxed">
           It is built on a modern free-tier stack (Next.js, TiDB Serverless,
-          Auth0, Vercel) so there are no software licensing costs.
+          custom session authentication using signed JWT cookies via jose and
+          bcrypt password hashing, and Vercel) so there are no software
+          licensing costs.
         </p>
       </section>
 
