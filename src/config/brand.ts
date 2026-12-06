@@ -16,6 +16,8 @@ export interface BrandConfig {
     readonly mark: string;
     readonly markMono: string;
     readonly appleTouchIcon: string;
+    readonly appleTouchIconSvg: string;
+    readonly ogImage: string;
   };
 }
 
@@ -32,6 +34,8 @@ export const brandConfig: BrandConfig = {
     emblemOutlined: "/brand/logo-emblem-outlined.svg",
     mark: "/brand/logo-mark.svg",
     markMono: "/brand/logo-mark-mono.svg",
-    appleTouchIcon: "/brand/apple-touch-icon.svg",
+    appleTouchIcon: "/brand/apple-touch-icon.png",
+    appleTouchIconSvg: "/brand/apple-touch-icon.svg",
+    ogImage: "/brand/og-image.png",
   },
 };
