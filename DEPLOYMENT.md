@@ -1,6 +1,6 @@
 # Deployment Guide — Vercel + TiDB Serverless
 
-This guide covers deploying **Kigumo Bendera Dorms** (`kbss-dorm-system`) to Vercel with a TiDB Serverless MySQL-compatible database.
+This guide covers deploying **Dorm Master** (`dorm-master`, originally `kbss-dorm-system`) to Vercel with a TiDB Serverless MySQL-compatible database.
 
 ---
 
@@ -47,7 +47,7 @@ Configure the following environment variables in **Vercel → Project → Settin
 | Variable | Purpose | Notes |
 |---|---|---|
 | `DATABASE_URL` | TiDB Serverless MySQL connection string | Keep secret; use `?sslaccept=strict` or TiDB TLS params |
-| `SESSION_SECRET` | HS256 JWT signing key for `kbss_session` | Must be at least 32 characters (`openssl rand -hex 32`) |
+| `SESSION_SECRET` | HS256 JWT signing key for `dorm_master_session` | Must be at least 32 characters (`openssl rand -hex 32`); renaming from `kbss_session` invalidates existing sessions once |
 | `APP_BASE_URL` | Canonical deployed URL (no trailing slash) | Used in password reset links, e.g. `https://your-app.vercel.app` |
 | `RESEND_API_KEY` | Resend API key for password reset emails | Optional if password reset emails are not used |
 | `RESEND_FROM` | Verified sender address in Resend | Must match a verified domain in Resend |
