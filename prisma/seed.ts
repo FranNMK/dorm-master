@@ -183,7 +183,7 @@ async function main() {
   ]);
 
   await prisma.user.upsert({
-    where: { email: "demo-admin@kbss-demo.local" },
+    where: { email: "demo-admin@dorm-master-demo.local" },
     update: {
       name: "Demo Admin",
       passwordHash: adminHash,
@@ -191,7 +191,7 @@ async function main() {
       dormScope: Prisma.JsonNull,
     },
     create: {
-      email: "demo-admin@kbss-demo.local",
+      email: "demo-admin@dorm-master-demo.local",
       name: "Demo Admin",
       passwordHash: adminHash,
       role: UserRole.admin,
@@ -200,7 +200,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "demo-dormmaster@kbss-demo.local" },
+    where: { email: "demo-dormmaster@dorm-master-demo.local" },
     update: {
       name: "Demo Dorm Master",
       passwordHash: dmHash,
@@ -208,7 +208,7 @@ async function main() {
       dormScope: ["DEMO_NORTH", "DEMO_EAST"],
     },
     create: {
-      email: "demo-dormmaster@kbss-demo.local",
+      email: "demo-dormmaster@dorm-master-demo.local",
       name: "Demo Dorm Master",
       passwordHash: dmHash,
       role: UserRole.dorm_master,

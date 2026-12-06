@@ -238,7 +238,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   }
 
   const buffer = await wb.xlsx.writeBuffer();
-  const filename = `kbss-${params.report}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const filename = `${brandConfig.productName}-${params.report}-${new Date().toISOString().slice(0, 10)}.xlsx`;
 
   return new NextResponse(buffer as ArrayBuffer, {
     status: 200,

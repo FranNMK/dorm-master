@@ -1,4 +1,4 @@
-name: CI
+name: Dorm Master CI
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Test & Build
+    name: Dorm Master — Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
 
     env:
