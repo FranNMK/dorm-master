@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { LogoutModal } from "./LogoutModal";
+import { brandConfig } from "@/config/brand";
 
 interface NavItem {
   href: string;
@@ -83,9 +85,21 @@ export function DashboardLayoutClient({
           <span className="block w-5 h-0.5 bg-neutral" />
         </button>
 
-        <span className="font-bold text-base tracking-wide flex-1 truncate">
-          {collapsed ? "KB" : "Kigumo Bendera Dorms"}
-        </span>
+        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+          <Image
+            src={brandConfig.logos.mark}
+            alt={`${brandConfig.displayName} mark`}
+            width={28}
+            height={28}
+            className="flex-shrink-0"
+            priority
+          />
+          {!collapsed && (
+            <span className="font-bold text-base tracking-wide truncate">
+              {brandConfig.displayName}
+            </span>
+          )}
+        </div>
 
         <div className="flex items-center gap-3">
           <span className="hidden sm:block text-sm text-neutral/80 truncate max-w-[180px]">

@@ -6,7 +6,7 @@ import { UserRole } from "@prisma/client";
 import StudentsTable from "@/components/students/StudentsTable";
 
 export const metadata: Metadata = {
-  title: "Students — Kigumo Bendera Dorms",
+  title: "Students",
 };
 
 export default async function StudentsPage() {
