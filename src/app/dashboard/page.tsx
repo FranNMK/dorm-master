@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useSchool } from "@/components/layout/SchoolContext";
 import {
   PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -152,6 +153,7 @@ export default function DashboardPage() {
   // by checking against the session role at the layout level.
   // Here we use a data-fetch trick: show all cards and let the server 403 if needed.
   // For the dashboard card list we show all since the layout handles auth.
+  const { schoolName } = useSchool();
   const dataCards  = MENU_CARDS.filter((c) => !c.adminOnly && c.href !== "/dashboard/reports");
   const reportCard = MENU_CARDS.filter((c) => c.href === "/dashboard/reports");
   const adminCards = MENU_CARDS.filter((c) => c.adminOnly);
@@ -162,7 +164,7 @@ export default function DashboardPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-primary">Dashboard</h1>
         <p className="text-neutral-text/70 mt-1 text-sm">
-          Kigumo Bendera Senior School — Dorm Management System
+          {schoolName} — Dorm Management System
         </p>
       </div>
 

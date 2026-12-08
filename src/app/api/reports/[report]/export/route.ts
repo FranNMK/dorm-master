@@ -7,21 +7,28 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb, TenantDbClient } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
+import { getCurrentSchool } from "@/lib/school";
+import { brandConfig } from "@/config/brand";
+import {
+  applyExcelReportHeader,
+  applyExcelReportFooter,
+} from "@/lib/report-frame";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { report: string } }
 
-const SCHOOL = "Kigumo Bendera Senior School";
-
 async function buildWorkbook(
+  db: TenantDbClient,
+  schoolName: string,
+  generatedBy: string,
   report: string,
   sp: URLSearchParams,
   scope: string[] | null
 ): Promise<ExcelJS.Workbook | null> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "KBSS Dorm System";
+  wb.creator = brandConfig.name;
   wb.created = new Date();
 
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
@@ -42,26 +49,19 @@ async function buildWorkbook(
     row.eachCell((cell) => { cell.alignment = { vertical: "middle" }; });
   }
 
-  // Helper: add school/title/date meta rows
+  // Helper: add school/title/date meta rows + print header/footer
   function addMeta(ws: ExcelJS.Worksheet, title: string, colCount: number) {
-    const r1 = ws.addRow([SCHOOL]);
-    r1.font = { bold: true, size: 13 };
-    ws.mergeCells(`A1:${String.fromCharCode(64 + colCount)}1`);
-
-    const r2 = ws.addRow([title]);
-    r2.font = { bold: true, size: 11 };
-    ws.mergeCells(`A2:${String.fromCharCode(64 + colCount)}2`);
-
-    const r3 = ws.addRow([`Generated: ${new Date().toLocaleDateString("en-KE", { dateStyle: "long" })}`]);
-    r3.font = { italic: true, color: { argb: "FF888888" } };
-    ws.mergeCells(`A3:${String.fromCharCode(64 + colCount)}3`);
-
-    ws.addRow([]); // blank spacer
+    applyExcelReportHeader(ws, {
+      schoolName,
+      title,
+      generatedBy,
+      colCount,
+    });
   }
 
   switch (report) {
     case "beds-per-class": {
-      const rows = await prisma.bedsAssignment.findMany({
+      const rows = await db.bedsAssignment.findMany({
         where: { endDate: null, ...(yearId && { yearId }), ...(cClass && { student: { cClass } }), ...(scopedBedFilter && { bed: scopedBedFilter }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -76,10 +76,11 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.student.stAdmNo, r.student.stName, r.student.cClass, r.student.stream, r.bed.dorm.dName, r.bed.bedNo]));
       [10, 25, 8, 8, 22, 10].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 6);
       break;
     }
     case "beds-per-dorm": {
-      const rows = await prisma.bedsAssignment.findMany({
+      const rows = await db.bedsAssignment.findMany({
         where: { endDate: null, ...(yearId && { yearId }), ...(scopedBedFilter && { bed: scopedBedFilter }), ...(cClass && { student: { cClass } }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -94,10 +95,11 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.bed.dorm.dName, r.bed.bedNo, r.bed.cube.location, r.student.stAdmNo, r.student.stName, r.student.cClass, r.student.stream]));
       [22, 10, 18, 10, 25, 8, 8].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 7);
       break;
     }
     case "unoccupied-beds": {
-      const rows = await prisma.bed.findMany({
+      const rows = await db.bed.findMany({
         where: { isOccupied: false, ...scopedBedFilter },
         include: { dorm: { select: { dName: true } }, cube: { select: { location: true } } },
         orderBy: [{ dormCode: "asc" }, { bedNo: "asc" }],
@@ -108,10 +110,11 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.dorm.dName, r.cube.location, r.bedNo, r.bedStatus]));
       [22, 18, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 4);
       break;
     }
     case "beds-for-repair": {
-      const rows = await prisma.bed.findMany({
+      const rows = await db.bed.findMany({
         where: { bedStatus: "needs_repair", ...scopedBedFilter },
         include: { dorm: { select: { dName: true } }, cube: { select: { location: true } } },
         orderBy: [{ dormCode: "asc" }, { bedNo: "asc" }],
@@ -122,10 +125,11 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.dorm.dName, r.cube.location, r.bedNo, r.isOccupied ? "Yes" : "No"]));
       [22, 18, 10, 10].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 4);
       break;
     }
     case "dorm-secretaries": {
-      const rows = await prisma.dormSecretary.findMany({
+      const rows = await db.dormSecretary.findMany({
         where: { isActive: true, ...scopedBedFilter, ...(yearId && { yearId }) },
         include: {
           student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -140,11 +144,12 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.dorm.dName, r.role.replace("_", " "), r.student.stAdmNo, r.student.stName, `${r.student.cClass} ${r.student.stream}`, r.academicYear.label]));
       [22, 20, 10, 25, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 6);
       break;
     }
     case "dorm-cleaners": {
       const areaIdParam = sp.get("areaId") ? Number(sp.get("areaId")) : undefined;
-      const rows = await prisma.cleanerAssignment.findMany({
+      const rows = await db.cleanerAssignment.findMany({
         where: {
           isActive: true,
           ...(yearId && { yearId }),
@@ -168,10 +173,11 @@ async function buildWorkbook(
       styleHeader(ws, hdr);
       rows.forEach((r) => ws.addRow([r.group.area.name, r.group.groupName, r.group.supervisor.stName, r.student.stAdmNo, r.student.stName, `${r.student.cClass} ${r.student.stream}`, r.academicYear.label]));
       [22, 16, 22, 10, 25, 10, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 7);
       break;
     }
     case "class-lists": {
-      const rows = await prisma.student.findMany({
+      const rows = await db.student.findMany({
         where: {
           status: "active",
           ...(cClass && { cClass }),
@@ -202,6 +208,7 @@ async function buildWorkbook(
         ws.addRow([r.stAdmNo, r.stName, r.cClass, r.stream, bed?.dorm.dName ?? "—", bed?.bedNo ?? "—"]);
       });
       [10, 25, 8, 8, 22, 10].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      applyExcelReportFooter(ws, 6);
       break;
     }
     default:
@@ -212,11 +219,11 @@ async function buildWorkbook(
 }
 
 export async function GET(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
   const dormCode = request.nextUrl.searchParams.get("dormCode") || undefined;
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && dormCode && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -224,13 +231,26 @@ export async function GET(request: NextRequest, { params }: Params) {
     );
   }
 
-  const wb = await buildWorkbook(params.report, request.nextUrl.searchParams, scope);
+  const db = tenantDb(ctx.schoolId);
+  const school = await getCurrentSchool(ctx.schoolId);
+  const schoolName = school?.name ?? brandConfig.name;
+  const schoolSlug = school?.slug ?? "dorm-master";
+  const generatedBy = ctx.name || ctx.email;
+
+  const wb = await buildWorkbook(
+    db,
+    schoolName,
+    generatedBy,
+    params.report,
+    request.nextUrl.searchParams,
+    scope
+  );
   if (!wb) {
     return NextResponse.json({ error: `Unknown report: ${params.report}` }, { status: 404 });
   }
 
   const buffer = await wb.xlsx.writeBuffer();
-  const filename = `kbss-${params.report}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const filename = `${schoolSlug}-${params.report}-${new Date().toISOString().slice(0, 10)}.xlsx`;
 
   return new NextResponse(buffer as ArrayBuffer, {
     status: 200,
