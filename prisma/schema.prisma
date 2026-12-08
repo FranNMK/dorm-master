@@ -14,6 +14,11 @@ datasource db {
 // Enums
 // ─────────────────────────────────────────────
 
+enum SchoolStatus {
+  active
+  suspended
+}
+
 enum StudentStatus {
   active
   archived
@@ -54,24 +59,63 @@ enum BedCategory {
 }
 
 // ─────────────────────────────────────────────
+// School  (tenant root)
+// ─────────────────────────────────────────────
+
+model School {
+  id        Int          @id @default(autoincrement())
+  name      String       @db.VarChar(150)
+  slug      String       @unique @db.VarChar(100)
+  code      String       @unique @db.VarChar(20)
+  motto     String?      @db.VarChar(255)
+  address   String?      @db.VarChar(255)
+  phone     String?      @db.VarChar(50)
+  email     String?      @db.VarChar(255)
+  status    SchoolStatus @default(active)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  academicYears      AcademicYear[]
+  students           Student[]
+  dorms              Dorm[]
+  cubes              Cube[]
+  beds               Bed[]
+  bedsAssignments    BedsAssignment[]
+  dormSecretaries    DormSecretary[]
+  prefects           Prefect[]
+  cleaningAreas      CleaningArea[]
+  cleaningGroups     CleaningGroup[]
+  cleanerAssignments CleanerAssignment[]
+  auditLogs          AuditLog[]
+  users              User[]
+
+  @@map("Schools")
+}
+
+// ─────────────────────────────────────────────
 // AcademicYear
 // ─────────────────────────────────────────────
 
-/// Shared reference table for academic years.
+/// Shared reference table for academic years, scoped per school.
 /// All year-scoped entities FK here instead of embedding a year string in each table.
 model AcademicYear {
   yearId    Int     @id @default(autoincrement())
+  schoolId  Int
   /// e.g. "2024/2025"
-  label     String  @unique @db.VarChar(20)
+  label     String  @db.VarChar(20)
   isCurrent Boolean @default(false)
 
-  students          Student[]
-  bedsAssignments   BedsAssignment[]
-  dormSecretaries   DormSecretary[]
-  prefects          Prefect[]
-  cleaningGroups    CleaningGroup[]
+  school             School              @relation(fields: [schoolId], references: [id])
+  students           Student[]
+  bedsAssignments    BedsAssignment[]
+  dormSecretaries    DormSecretary[]
+  prefects           Prefect[]
+  cleaningGroups     CleaningGroup[]
   cleanerAssignments CleanerAssignment[]
 
+  @@unique([schoolId, yearId])
+  @@unique([schoolId, label])
+  @@index([schoolId])
   @@map("AcademicYear")
 }
 
@@ -83,7 +127,8 @@ model AcademicYear {
 /// C_Class values: F3, F4 (8-4-4) or G10, G11, G12 (CBC).
 /// Stream values:  S, N, L, B, V (senior forms) or 10M, 10B, 10N, 10S, 10L (Grade 10), etc.
 model Student {
-  stAdmNo      String        @id @db.VarChar(20)
+  schoolId     Int
+  stAdmNo      String        @db.VarChar(20)
   stName       String        @db.VarChar(100)
   /// Class code: F3 | F4 | G10 | G11 | G12
   cClass       String        @db.VarChar(10)
@@ -101,18 +146,20 @@ model Student {
   /// Visible to Admin role only — Dorm Masters see only the requiresSingleBed flag.
   specialNeedNote   String?  @db.Text
 
-  year               AcademicYear        @relation(fields: [yearId], references: [yearId])
+  school             School              @relation(fields: [schoolId], references: [id])
+  year               AcademicYear        @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
   bedsAssignments    BedsAssignment[]
   dormSecretaries    DormSecretary[]
   prefects           Prefect[]
   supervisedGroups   CleaningGroup[]     @relation("GroupSupervisor")
   cleanerAssignments CleanerAssignment[]
 
-  @@index([cClass, stream])
-  @@index([status])
-  @@index([yearId])
-  @@index([assessmentNo])
-  @@index([requiresSingleBed])
+  @@id([schoolId, stAdmNo])
+  @@index([schoolId, cClass, stream])
+  @@index([schoolId, status])
+  @@index([schoolId, yearId])
+  @@index([schoolId, assessmentNo])
+  @@index([schoolId, requiresSingleBed])
   @@map("Students")
 }
 
@@ -121,15 +168,19 @@ model Student {
 // ─────────────────────────────────────────────
 
 model Dorm {
-  dormCode String @id @db.VarChar(20)
+  schoolId Int
+  dormCode String @db.VarChar(20)
   dName    String @db.VarChar(100)
   capacity Int
   patron   String @db.VarChar(100)
 
+  school          School          @relation(fields: [schoolId], references: [id])
   cubes           Cube[]
   beds            Bed[]
   dormSecretaries DormSecretary[]
 
+  @@id([schoolId, dormCode])
+  @@index([schoolId])
   @@map("Dorms")
 }
 
@@ -139,13 +190,16 @@ model Dorm {
 
 model Cube {
   cubeId   Int    @id @default(autoincrement())
+  schoolId Int
   dormCode String @db.VarChar(20)
   location String @db.VarChar(100)
 
-  dorm Dorm  @relation(fields: [dormCode], references: [dormCode])
-  beds Bed[]
+  school School @relation(fields: [schoolId], references: [id])
+  dorm   Dorm   @relation(fields: [schoolId, dormCode], references: [schoolId, dormCode])
+  beds   Bed[]
 
-  @@index([dormCode])
+  @@unique([schoolId, cubeId])
+  @@index([schoolId, dormCode])
   @@map("Cubes")
 }
 
@@ -157,27 +211,30 @@ model Cube {
 /// cubeId and dormCode natively. The application layer (API route for
 /// POST /api/beds and PATCH /api/beds/[id]) MUST verify that the cube
 /// belongs to the same dorm as the bed before inserting/updating.
-/// The @@index([dormCode, cubeId]) speeds up that validation query.
+/// The @@index([schoolId, dormCode, cubeId]) speeds up that validation query.
 model Bed {
-  bedNo      String      @id @db.VarChar(20)
-  dormCode   String      @db.VarChar(20)
-  cubeId     Int
+  schoolId    Int
+  bedNo       String      @db.VarChar(20)
+  dormCode    String      @db.VarChar(20)
+  cubeId      Int
   /// FR-14/FR-15: lower_odd = Lower/Odd bunk, upper_even = Upper/Even bunk, single = single bed.
   /// Single beds are only assignable via the Special Bed Assignment screen (FR-15).
   bedCategory BedCategory @default(lower_odd)
-  bedStatus  BedStatus   @default(ok)
+  bedStatus   BedStatus   @default(ok)
   /// Derived from BedsAssignment — set true on assign, false on un-assign.
   /// Do NOT allow direct user editing of this field.
-  isOccupied Boolean     @default(false)
+  isOccupied  Boolean     @default(false)
 
-  dorm            Dorm             @relation(fields: [dormCode], references: [dormCode])
-  cube            Cube             @relation(fields: [cubeId], references: [cubeId])
+  school          School           @relation(fields: [schoolId], references: [id])
+  dorm            Dorm             @relation(fields: [schoolId, dormCode], references: [schoolId, dormCode])
+  cube            Cube             @relation(fields: [schoolId, cubeId], references: [schoolId, cubeId])
   bedsAssignments BedsAssignment[]
 
-  @@index([dormCode, isOccupied])
-  @@index([dormCode, cubeId])
-  @@index([cubeId])
-  @@index([bedCategory, isOccupied, dormCode])
+  @@id([schoolId, bedNo])
+  @@index([schoolId, dormCode, isOccupied])
+  @@index([schoolId, dormCode, cubeId])
+  @@index([schoolId, cubeId])
+  @@index([schoolId, bedCategory, isOccupied, dormCode])
   @@map("Beds")
 }
 
@@ -190,19 +247,21 @@ model Bed {
 /// Closing an allocation sets endDate = today and Bed.isOccupied = false.
 model BedsAssignment {
   assignId  Int       @id @default(autoincrement())
+  schoolId  Int
   stAdmNo   String    @db.VarChar(20)
   bedNo     String    @db.VarChar(20)
   yearId    Int
   startDate DateTime  @default(now())
   endDate   DateTime?
 
-  student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
-  bed          Bed          @relation(fields: [bedNo], references: [bedNo])
-  academicYear AcademicYear @relation(fields: [yearId], references: [yearId])
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, stAdmNo], references: [schoolId, stAdmNo])
+  bed          Bed          @relation(fields: [schoolId, bedNo], references: [schoolId, bedNo])
+  academicYear AcademicYear @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
 
-  @@index([stAdmNo, endDate])
-  @@index([bedNo, endDate])
-  @@index([yearId])
+  @@index([schoolId, stAdmNo, endDate])
+  @@index([schoolId, bedNo, endDate])
+  @@index([schoolId, yearId])
   @@map("BedsAssignment")
 }
 
@@ -211,21 +270,23 @@ model BedsAssignment {
 // ─────────────────────────────────────────────
 
 /// References an existing Student — never a duplicate person record.
-/// Unique per (stAdmNo, yearId, role): one secretary role per student per year.
+/// Unique per (schoolId, stAdmNo, yearId, role): one secretary role per student per year.
 model DormSecretary {
   id       Int           @id @default(autoincrement())
+  schoolId Int
   stAdmNo  String        @db.VarChar(20)
   dormCode String        @db.VarChar(20)
   yearId   Int
   role     SecretaryRole @default(secretary)
   isActive Boolean       @default(true)
 
-  student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
-  dorm         Dorm         @relation(fields: [dormCode], references: [dormCode])
-  academicYear AcademicYear @relation(fields: [yearId], references: [yearId])
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, stAdmNo], references: [schoolId, stAdmNo])
+  dorm         Dorm         @relation(fields: [schoolId, dormCode], references: [schoolId, dormCode])
+  academicYear AcademicYear @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
 
-  @@unique([stAdmNo, yearId, role])
-  @@index([dormCode, yearId])
+  @@unique([schoolId, stAdmNo, yearId, role])
+  @@index([schoolId, dormCode, yearId])
   @@map("DormSecretaries")
 }
 
@@ -235,9 +296,10 @@ model DormSecretary {
 
 /// References an existing Student — never a duplicate person record.
 /// A student may hold multiple named roles in a year (e.g. Head Boy + Sports Captain)
-/// but not the same role twice: unique per (stAdmNo, yearId, roleName).
+/// but not the same role twice: unique per (schoolId, stAdmNo, yearId, roleName).
 model Prefect {
   id       Int          @id @default(autoincrement())
+  schoolId Int
   stAdmNo  String       @db.VarChar(20)
   yearId   Int
   /// Free-text role name, e.g. "Head Boy", "Sports Captain"
@@ -245,11 +307,12 @@ model Prefect {
   scope    PrefectScope
   isActive Boolean      @default(true)
 
-  student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
-  academicYear AcademicYear @relation(fields: [yearId], references: [yearId])
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, stAdmNo], references: [schoolId, stAdmNo])
+  academicYear AcademicYear @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
 
-  @@unique([stAdmNo, yearId, roleName])
-  @@index([yearId])
+  @@unique([schoolId, stAdmNo, yearId, roleName])
+  @@index([schoolId, yearId])
   @@map("Prefects")
 }
 
@@ -260,13 +323,18 @@ model Prefect {
 /// School-wide master record — year-independent; reusable across academic years.
 model CleaningArea {
   id          Int      @id @default(autoincrement())
-  name        String   @unique @db.VarChar(150)
+  schoolId    Int
+  name        String   @db.VarChar(150)
   description String?  @db.Text
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
+  school School          @relation(fields: [schoolId], references: [id])
   groups CleaningGroup[]
 
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@index([schoolId])
   @@map("CleaningAreas")
 }
 
@@ -277,25 +345,28 @@ model CleaningArea {
 /// A sub-area under a CleaningArea, scoped to an academic year.
 /// supervisorAdmNo must reference an active Prefect for yearId — enforced at API layer.
 model CleaningGroup {
-  id               Int                 @id @default(autoincrement())
-  areaId           Int
-  yearId           Int
-  groupName        String              @db.VarChar(100)
-  headcount        Int
+  id              Int                 @id @default(autoincrement())
+  schoolId        Int
+  areaId          Int
+  yearId          Int
+  groupName       String              @db.VarChar(100)
+  headcount       Int
   /// Must be an active Prefect for yearId — validated at API layer, not DB layer.
-  supervisorAdmNo  String              @db.VarChar(20)
-  condition        AssignmentCondition @default(open)
+  supervisorAdmNo String              @db.VarChar(20)
+  condition       AssignmentCondition @default(open)
   /// Stores the class code (e.g. "G10") or stream code (e.g. "10M") when condition ≠ open.
-  conditionValue   String?             @db.VarChar(20)
-  isActive         Boolean             @default(true)
+  conditionValue  String?             @db.VarChar(20)
+  isActive        Boolean             @default(true)
 
-  area               CleaningArea        @relation(fields: [areaId], references: [id])
-  academicYear       AcademicYear        @relation(fields: [yearId], references: [yearId])
-  supervisor         Student             @relation("GroupSupervisor", fields: [supervisorAdmNo], references: [stAdmNo])
+  school             School              @relation(fields: [schoolId], references: [id])
+  area               CleaningArea        @relation(fields: [schoolId, areaId], references: [schoolId, id])
+  academicYear       AcademicYear        @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
+  supervisor         Student             @relation("GroupSupervisor", fields: [schoolId, supervisorAdmNo], references: [schoolId, stAdmNo])
   cleanerAssignments CleanerAssignment[]
 
-  @@unique([areaId, yearId, groupName])
-  @@index([areaId, yearId])
+  @@unique([schoolId, id])
+  @@unique([schoolId, areaId, yearId, groupName])
+  @@index([schoolId, areaId, yearId])
   @@map("CleaningGroups")
 }
 
@@ -304,21 +375,23 @@ model CleaningGroup {
 // ─────────────────────────────────────────────
 
 /// Replaces DormCleaner. Links a student to a CleaningGroup for a given year.
-/// Unique per (stAdmNo, yearId): one cleaning duty per student per year.
+/// Unique per (schoolId, stAdmNo, yearId): one cleaning duty per student per year.
 model CleanerAssignment {
   id         Int      @id @default(autoincrement())
+  schoolId   Int
   stAdmNo    String   @db.VarChar(20)
   groupId    Int
   yearId     Int
   isActive   Boolean  @default(true)
   assignedAt DateTime @default(now())
 
-  student      Student      @relation(fields: [stAdmNo], references: [stAdmNo])
-  group        CleaningGroup @relation(fields: [groupId], references: [id])
-  academicYear AcademicYear  @relation(fields: [yearId], references: [yearId])
+  school       School        @relation(fields: [schoolId], references: [id])
+  student      Student       @relation(fields: [schoolId, stAdmNo], references: [schoolId, stAdmNo])
+  group        CleaningGroup @relation(fields: [schoolId, groupId], references: [schoolId, id])
+  academicYear AcademicYear  @relation(fields: [schoolId, yearId], references: [schoolId, yearId])
 
-  @@unique([stAdmNo, yearId])
-  @@index([groupId, yearId])
+  @@unique([schoolId, stAdmNo, yearId])
+  @@index([schoolId, groupId, yearId])
   @@map("CleanerAssignments")
 }
 
@@ -330,6 +403,7 @@ model CleanerAssignment {
 /// Never deleted.
 model AuditLog {
   id          Int      @id @default(autoincrement())
+  schoolId    Int
   /// Auth0 sub or user email of the actor
   userId      String   @db.VarChar(100)
   /// "promote" | "demote" | "archive" | "role_change" | "unarchive"
@@ -340,8 +414,10 @@ model AuditLog {
   /// Optional JSON payload with before/after snapshot or filter criteria used
   details     Json?
 
-  @@index([timestamp])
-  @@index([userId])
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId, timestamp])
+  @@index([schoolId, userId])
   @@map("AuditLog")
 }
 
@@ -352,8 +428,11 @@ model AuditLog {
 /// Staff accounts created by Admin. Passwords are bcrypt-hashed server-side.
 /// dormScope is a JSON array of dormCodes the Dorm Master is scoped to,
 /// e.g. ["DORM_A", "DORM_B"]. Null means no restriction (admin).
+/// schoolId is nullable at DB level (reserved for future super admin),
+/// but required by the application for admin and dorm_master roles.
 model User {
   id           Int       @id @default(autoincrement())
+  schoolId     Int?
   email        String    @unique @db.VarChar(255)
   name         String    @db.VarChar(100)
   passwordHash String    @db.VarChar(255)
@@ -366,5 +445,8 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  school School? @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId])
   @@map("Users")
 }
