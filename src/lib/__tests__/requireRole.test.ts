@@ -37,10 +37,18 @@ describe("requireRole()", () => {
   describe("when the user has the wrong role", () => {
     it("returns 403 when dorm_master calls admin-only endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 1, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master,
+        userId: 1, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master, schoolId: 1,
       });
       const result = await requireRole([UserRole.admin]);
       expect(result!.status).toBe(403);
+    });
+
+    it("returns 401 when admin or dorm_master session lacks schoolId", async () => {
+      mockGetSession.mockResolvedValue({
+        userId: 1, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master,
+      });
+      const result = await requireRole([UserRole.admin, UserRole.dorm_master]);
+      expect(result!.status).toBe(401);
     });
 
     it("returns 403 when unassigned user calls any protected endpoint", async () => {
@@ -55,21 +63,21 @@ describe("requireRole()", () => {
   describe("when the user has the correct role", () => {
     it("returns null when admin calls admin-only endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 3, email: "frankmk2025@gmail.com", name: "Admin", role: UserRole.admin,
+        userId: 3, email: "frankmk2025@gmail.com", name: "Admin", role: UserRole.admin, schoolId: 1,
       });
       expect(await requireRole([UserRole.admin])).toBeNull();
     });
 
     it("returns null when dorm_master calls a shared endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 4, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master,
+        userId: 4, email: "dm@kbss.ac.ke", name: "DM", role: UserRole.dorm_master, schoolId: 1,
       });
       expect(await requireRole([UserRole.admin, UserRole.dorm_master])).toBeNull();
     });
 
     it("returns null when admin calls a shared endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 5, email: "a@kbss.ac.ke", name: "A", role: UserRole.admin,
+        userId: 5, email: "a@kbss.ac.ke", name: "A", role: UserRole.admin, schoolId: 1,
       });
       expect(await requireRole([UserRole.admin, UserRole.dorm_master])).toBeNull();
     });

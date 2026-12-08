@@ -11,8 +11,25 @@ jobs:
     name: Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
 
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: kbss_ci
+          MYSQL_USER: ci_user
+          MYSQL_PASSWORD: ci_dummy_pass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u ci_user -pci_dummy_pass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
     env:
-      DATABASE_URL: mysql://ci_user:ci_dummy_pass@localhost:3306/kbss_ci
+      DATABASE_URL: mysql://ci_user:ci_dummy_pass@127.0.0.1:3306/kbss_ci
+      TEST_DATABASE_URL: mysql://ci_user:ci_dummy_pass@127.0.0.1:3306/kbss_ci
       SESSION_SECRET: ci-dummy-session-secret-minimum-32-chars
       APP_BASE_URL: http://localhost:3000
       RESEND_API_KEY: re_ci_dummy_key
@@ -33,6 +50,9 @@ jobs:
 
       - name: Generate Prisma client
         run: npx prisma generate
+
+      - name: Push schema to CI MySQL
+        run: npx prisma db push
 
       - name: TypeScript check
         run: npx tsc --noEmit

@@ -10,13 +10,18 @@ const mockPrisma = {
   student: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
     count: jest.fn(),
+    create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
+    delete: jest.fn(),
+    deleteMany: jest.fn(),
   },
   bed: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
   },
@@ -26,19 +31,36 @@ const mockPrisma = {
     create: jest.fn(),
     updateMany: jest.fn(),
   },
+  academicYear: {
+    findMany: jest.fn(),
+    findFirst: jest.fn(),
+    findUnique: jest.fn(),
+  },
+  dorm: {
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    findFirst: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  },
   auditLog: {
     create: jest.fn(),
     updateMany: jest.fn(),
   },
   user: {
     findUnique: jest.fn(),
+    findFirst: jest.fn(),
   },
   $transaction: jest.fn(),
 };
 
-jest.mock("@/lib/db", () => ({
-  prisma: mockPrisma,
-}));
+jest.mock("@/lib/db", () => {
+  const actual = jest.requireActual("@/lib/db");
+  return {
+    unsafeDb: mockPrisma,
+    tenantDb: (schoolId: number) => actual.tenantDb(schoolId, mockPrisma),
+  };
+});
 
 import { POST as promotePOST } from "@/app/api/admin/promote/route";
 import { POST as demotePOST } from "@/app/api/admin/demote/route";
@@ -62,6 +84,7 @@ const ADMIN_SESSION = {
   email: "demo-admin@kbss-demo.local",
   name: "Demo Admin",
   role: UserRole.admin,
+  schoolId: 1,
 };
 
 const DORM_MASTER_SESSION = {
@@ -69,6 +92,7 @@ const DORM_MASTER_SESSION = {
   email: "demo-dormmaster@kbss-demo.local",
   name: "Demo Dorm Master",
   role: UserRole.dorm_master,
+  schoolId: 1,
 };
 
 describe("API Route Handlers (e2e-spec)", () => {
@@ -286,6 +310,7 @@ describe("API Route Handlers (e2e-spec)", () => {
     beforeEach(() => {
       mockGetSession.mockResolvedValue(DORM_MASTER_SESSION);
       mockPrisma.user.findUnique.mockResolvedValue({ dormScope: ["DEMO_NORTH"] });
+      mockPrisma.user.findFirst.mockResolvedValue({ dormScope: ["DEMO_NORTH"] });
     });
 
     it("omits specialNeedNote on GET /api/students for dorm_master", async () => {
@@ -428,6 +453,100 @@ describe("API Route Handlers (e2e-spec)", () => {
       } finally {
         errSpy.mockRestore();
       }
+    });
+  });
+
+  // ── 8. Multi-school tenant isolation ─────────────────────────────────────
+  describe("Multi-school tenant isolation", () => {
+    const SCHOOL_A_ADMIN = { ...ADMIN_SESSION, schoolId: 10 };
+
+    it("scopes student reads to session schoolId so school A cannot read school B records", async () => {
+      mockGetSession.mockResolvedValue(SCHOOL_A_ADMIN);
+      mockPrisma.student.findMany.mockResolvedValue([]);
+      mockPrisma.student.count.mockResolvedValue(0);
+
+      const res = await studentsGET(new NextRequest("http://localhost/api/students?schoolId=99"));
+      expect(res.status).toBe(200);
+      expect(mockPrisma.student.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ schoolId: 10 }),
+        })
+      );
+
+      mockPrisma.student.findUnique.mockResolvedValue(null);
+      const byIdRes = await studentByIdGET(new NextRequest("http://localhost/api/students/ADM-001"), {
+        params: { id: "ADM-001" },
+      });
+      expect(byIdRes.status).toBe(404);
+      expect(mockPrisma.student.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { schoolId_stAdmNo: { schoolId: 10, stAdmNo: "ADM-001" } },
+        })
+      );
+    });
+
+    it("scopes student updates to session schoolId and ignores request-body schoolId", async () => {
+      mockGetSession.mockResolvedValue(SCHOOL_A_ADMIN);
+      mockPrisma.student.findUnique.mockResolvedValue({
+        stAdmNo: "ADM-001",
+        stName: "Student A",
+        cClass: "F3",
+        stream: "S",
+        bedsAssignments: [],
+      });
+      mockPrisma.student.update.mockResolvedValue({
+        stAdmNo: "ADM-001",
+        stName: "Updated Name",
+        cClass: "F3",
+        stream: "S",
+        assessmentNo: null,
+        yearId: 1,
+        status: "active",
+        archivedAt: null,
+        requiresSingleBed: false,
+        specialNeedNote: null,
+        year: { label: "2026" },
+      });
+
+      const res = await studentByIdPATCH(
+        jsonReq("http://localhost/api/students/ADM-001", "PATCH", {
+          stName: "Updated Name",
+          schoolId: 999,
+        }),
+        { params: { id: "ADM-001" } }
+      );
+      expect(res.status).toBe(200);
+      const updateArg = mockPrisma.student.update.mock.calls[0][0];
+      expect(updateArg.where).toEqual({
+        schoolId_stAdmNo: { schoolId: 10, stAdmNo: "ADM-001" },
+        schoolId: 10,
+      });
+      expect(updateArg.data.schoolId).toBeUndefined();
+    });
+
+    it("rejects session without schoolId with 401", async () => {
+      mockGetSession.mockResolvedValue({
+        userId: 1,
+        email: "legacy@kbss.ac.ke",
+        name: "Legacy",
+        role: UserRole.admin,
+        schoolId: null,
+      });
+      const res = await studentsGET(new NextRequest("http://localhost/api/students"));
+      expect(res.status).toBe(401);
+    });
+
+    it("scopes dorm_master queries by both schoolId and dormScope", async () => {
+      mockGetSession.mockResolvedValue({ ...DORM_MASTER_SESSION, schoolId: 20 });
+      mockPrisma.user.findFirst.mockResolvedValue({ dormScope: ["NORTH"] });
+      mockPrisma.student.findMany.mockResolvedValue([]);
+      mockPrisma.student.count.mockResolvedValue(0);
+
+      const res = await studentsGET(new NextRequest("http://localhost/api/students"));
+      expect(res.status).toBe(200);
+      const findManyArg = mockPrisma.student.findMany.mock.calls[0][0];
+      expect(findManyArg.where.schoolId).toBe(20);
+      expect(JSON.stringify(findManyArg.where)).toContain("NORTH");
     });
   });
 });
