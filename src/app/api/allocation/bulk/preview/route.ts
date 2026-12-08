@@ -14,16 +14,18 @@
  * FR-14, FR-16, FR-17, FR-18
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, BedCategory } from "@prisma/client";
 import { runAllocator } from "@/lib/allocator";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { bulkPreviewSchema } from "@/lib/validators";
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const { classCode, yearId, primaryCategory, dormCodes, seed } = await parseJsonBody(
     request,
@@ -38,7 +40,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // Dorm Master scope enforcement — constrain dormCodes to their dormScope
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   let allowedDormCodes = dormCodes;
   if (scope !== null) {
     if (dormCodes && dormCodes.some((d) => !scope.includes(d))) {
@@ -51,7 +53,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // Fetch unassigned, active, non-special-needs students for this class+year
-  const students = await prisma.student.findMany({
+  const students = await db.student.findMany({
     where: {
       cClass: classCode.trim(),
       yearId: Number(yearId),
@@ -84,7 +86,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     bedWhere.dormCode = { in: allowedDormCodes };
   }
 
-  const beds = await prisma.bed.findMany({
+  const beds = await db.bed.findMany({
     where: bedWhere,
     select: { bedNo: true, dormCode: true, bedCategory: true },
   });

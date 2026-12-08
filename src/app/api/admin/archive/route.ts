@@ -15,15 +15,17 @@
  * 5-second interactive transaction timeout on TiDB Serverless (P2028).
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { Prisma, UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { archiveSchema } from "@/lib/validators";
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const { class: cClass, stream, yearId, stAdmNo } = await parseJsonBody(
     request,
@@ -38,12 +40,11 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     ...(stAdmNo?.length && { stAdmNo: { in: stAdmNo as string[] } }),
   };
 
-  const user = await getSessionUser();
   const now = new Date();
 
   // 1. Find affected students and their open bed assignments OUTSIDE the transaction
   //    (read-only — no timeout risk, and we need this data to build the batch).
-  const affected = await prisma.student.findMany({
+  const affected = await db.student.findMany({
     where,
     select: { stAdmNo: true },
   });
@@ -53,7 +54,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return NextResponse.json({ archived: 0 });
   }
 
-  const openAssignments = await prisma.bedsAssignment.findMany({
+  const openAssignments = await db.bedsAssignment.findMany({
     where: { stAdmNo: { in: admNos }, endDate: null },
     select: { bedNo: true },
   });
@@ -62,19 +63,20 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   // 2. Build the batch — no interactive callback, no timeout risk.
   const ops: Prisma.PrismaPromise<unknown>[] = [
     // Close open bed assignments
-    prisma.bedsAssignment.updateMany({
+    db.bedsAssignment.updateMany({
       where: { stAdmNo: { in: admNos }, endDate: null },
       data: { endDate: now },
     }),
     // Archive the students
-    prisma.student.updateMany({
+    db.student.updateMany({
       where,
       data: { status: "archived", archivedAt: now },
     }),
     // Write audit log
-    prisma.auditLog.create({
+    db.auditLog.create({
       data: {
-        userId: user?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "archive",
         targetTable: "Students",
         rowCount: admNos.length,
@@ -88,14 +90,14 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     ops.splice(
       1, // after the bedsAssignment close
       0,
-      prisma.bed.updateMany({
+      db.bed.updateMany({
         where: { bedNo: { in: occupiedBedNos } },
         data: { isOccupied: false },
       })
     );
   }
 
-  const results = await prisma.$transaction(ops);
+  const results = await db.$transaction(ops);
 
   // Student updateMany is at index 1 (or 2 if beds were freed)
   const studentResult = results[occupiedBedNos.length > 0 ? 2 : 1] as { count: number };

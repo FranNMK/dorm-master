@@ -20,13 +20,15 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { Prisma, UserRole } from "@prisma/client";
 
 export async function DELETE(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   let body: { stAdmNos: string[] };
   try {
@@ -51,11 +53,9 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const user = await getSessionUser();
-
   // 1. Find which beds are currently occupied by these students (to free them).
   //    Done outside the transaction — read-only, no timeout risk.
-  const occupiedAssignments = await prisma.bedsAssignment.findMany({
+  const occupiedAssignments = await db.bedsAssignment.findMany({
     where: { stAdmNo: { in: stAdmNos }, endDate: null },
     select: { bedNo: true },
   });
@@ -65,17 +65,18 @@ export async function DELETE(request: NextRequest) {
   //    Batch form has no interactive-transaction timeout — safe over TiDB Serverless.
   const ops: Prisma.PrismaPromise<unknown>[] = [
     // Delete all bed assignment records (history + open)
-    prisma.bedsAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    db.bedsAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Delete dorm secretary roles
-    prisma.dormSecretary.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    db.dormSecretary.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Delete cleaner assignments
-    prisma.cleanerAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    db.cleanerAssignment.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Delete the students themselves
-    prisma.student.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
+    db.student.deleteMany({ where: { stAdmNo: { in: stAdmNos } } }),
     // Write audit log entry
-    prisma.auditLog.create({
+    db.auditLog.create({
       data: {
-        userId: user?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "bulk_delete",
         targetTable: "Students",
         rowCount: stAdmNos.length,
@@ -92,14 +93,14 @@ export async function DELETE(request: NextRequest) {
     ops.splice(
       1, // insert after the bedsAssignment delete
       0,
-      prisma.bed.updateMany({
+      db.bed.updateMany({
         where: { bedNo: { in: occupiedBedNos } },
         data: { isOccupied: false },
       })
     );
   }
 
-  const results = await prisma.$transaction(ops);
+  const results = await db.$transaction(ops);
 
   // The student deleteMany result is at index 3 (or 4 if beds were freed)
   const studentResult = results[occupiedBedNos.length > 0 ? 4 : 3] as { count: number };

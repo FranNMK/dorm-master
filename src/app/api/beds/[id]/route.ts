@@ -7,18 +7,19 @@
  * isOccupied is NOT patchable here — it is managed by the allocation module.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, BedStatus } from "@prisma/client";
 
 interface Params { params: { id: string } }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const bed = await prisma.bed.findUnique({
-    where: { bedNo: params.id },
+  const db = tenantDb(ctx.schoolId);
+  const bed = await db.bed.findUnique({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: params.id } },
     include: {
       dorm: { select: { dName: true, dormCode: true } },
       cube: { select: { location: true, cubeId: true } },
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   if (!bed) return NextResponse.json({ error: "Bed not found" }, { status: 404 });
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(bed.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
@@ -39,13 +40,16 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const bed = await prisma.bed.findUnique({ where: { bedNo: params.id } });
+  const db = tenantDb(ctx.schoolId);
+  const bed = await db.bed.findUnique({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: params.id } },
+  });
   if (!bed) return NextResponse.json({ error: "Bed not found" }, { status: 404 });
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(bed.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
@@ -76,7 +80,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   // FR-11: Re-check cube-dorm consistency if either field is changing
   if (dormCode || cubeId !== undefined) {
-    const cube = await prisma.cube.findUnique({ where: { cubeId: newCubeId } });
+    const cube = await db.cube.findUnique({ where: { cubeId: newCubeId } });
     if (!cube) {
       return NextResponse.json({ error: `Cube ${newCubeId} not found` }, { status: 400 });
     }
@@ -95,8 +99,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     validStatus = bedStatus === "needs_repair" ? BedStatus.needs_repair : BedStatus.ok;
   }
 
-  const updated = await prisma.bed.update({
-    where: { bedNo: params.id },
+  const updated = await db.bed.update({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: params.id } },
     data: {
       ...(dormCode?.trim() && { dormCode: dormCode.trim() }),
       ...(cubeId !== undefined && { cubeId: newCubeId }),
@@ -112,10 +116,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
-  const bed = await prisma.bed.findUnique({ where: { bedNo: params.id } });
+  const db = tenantDb(ctx.schoolId);
+  const bed = await db.bed.findUnique({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: params.id } },
+  });
   if (!bed) return NextResponse.json({ error: "Bed not found" }, { status: 404 });
 
   if (bed.isOccupied) {
@@ -126,9 +133,9 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
 
   // Delete historical assignment records then the bed itself
-  await prisma.$transaction([
-    prisma.bedsAssignment.deleteMany({ where: { bedNo: params.id } }),
-    prisma.bed.delete({ where: { bedNo: params.id } }),
+  await db.$transaction([
+    db.bedsAssignment.deleteMany({ where: { bedNo: params.id } }),
+    db.bed.delete({ where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: params.id } } }),
   ]);
 
   return NextResponse.json({ deleted: true });

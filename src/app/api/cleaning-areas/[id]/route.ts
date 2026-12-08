@@ -2,18 +2,19 @@
  * PATCH /api/cleaning-areas/[id]  — edit name/description or toggle isActive
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 interface Params { params: { id: string } }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.cleaningArea.findUnique({ where: { id: Number(params.id) } });
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.cleaningArea.findUnique({ where: { id: Number(params.id) } });
   if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await request.json();
@@ -21,7 +22,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   // Name uniqueness check only if name is being changed
   if (name?.trim() && name.trim() !== record.name) {
-    const dup = await prisma.cleaningArea.findUnique({ where: { name: name.trim() } });
+    const dup = await db.cleaningArea.findUnique({
+      where: { schoolId_name: { schoolId: ctx.schoolId, name: name.trim() } },
+    });
     if (dup) {
       return NextResponse.json(
         { error: "A cleaning area with this name already exists." },
@@ -30,7 +33,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
   }
 
-  const updated = await prisma.cleaningArea.update({
+  const updated = await db.cleaningArea.update({
     where: { id: Number(params.id) },
     data: {
       ...(name?.trim() && { name: name.trim() }),

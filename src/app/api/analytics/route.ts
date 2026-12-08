@@ -12,41 +12,42 @@
  *   years     — list of academic years for filter dropdowns
  */
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET() {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const scope = await getSessionDormScope();
+  const db = tenantDb(ctx.schoolId);
+  const scope = ctx.dormScope;
   const dormWhere = scope !== null ? { dormCode: { in: scope } } : undefined;
 
   const [dorms, beds, students, years, activeAssignments] = await Promise.all([
     // Scoped dorms (name + code)
-    prisma.dorm.findMany({
+    db.dorm.findMany({
       where: dormWhere,
       select: { dormCode: true, dName: true },
       orderBy: { dName: "asc" },
     }),
     // Scoped beds with their dorm and status
-    prisma.bed.findMany({
+    db.bed.findMany({
       where: dormWhere,
       select: { dormCode: true, isOccupied: true, bedStatus: true },
     }),
     // All active students with their class
-    prisma.student.findMany({
+    db.student.findMany({
       where: { status: "active" },
       select: { stAdmNo: true, cClass: true },
     }),
     // All academic years
-    prisma.academicYear.findMany({
+    db.academicYear.findMany({
       select: { yearId: true, label: true, isCurrent: true },
       orderBy: { yearId: "desc" },
     }),
     // Active assignments to count assigned-per-class
-    prisma.bedsAssignment.findMany({
+    db.bedsAssignment.findMany({
       where: { endDate: null },
       select: { stAdmNo: true },
     }),

@@ -3,8 +3,8 @@
  * PATCH /api/admin/users/[id]  — update role, dormScope, or name (admin only)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { Prisma, UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { updateUserSchema } from "@/lib/validators";
@@ -12,10 +12,11 @@ import { updateUserSchema } from "@/lib/validators";
 interface Params { params: { id: string } }
 
 export const GET = withErrorHandler(async (_req: NextRequest, { params }: Params) => {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
-  const user = await prisma.user.findUnique({
+  const db = tenantDb(ctx.schoolId);
+  const user = await db.user.findUnique({
     where: { id: Number(params.id) },
     select: { id: true, email: true, name: true, role: true, dormScope: true, createdAt: true },
   });
@@ -25,17 +26,16 @@ export const GET = withErrorHandler(async (_req: NextRequest, { params }: Params
 });
 
 export const PATCH = withErrorHandler(async (request: NextRequest, { params }: Params) => {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
-  const user = await prisma.user.findUnique({ where: { id: Number(params.id) } });
+  const db = tenantDb(ctx.schoolId);
+  const user = await db.user.findUnique({ where: { id: Number(params.id) } });
   if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { role, dormScope, name } = await parseJsonBody(request, updateUserSchema);
 
-  const actor = await getSessionUser();
-
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.$transaction(async (tx) => {
     const u = await tx.user.update({
       where: { id: Number(params.id) },
       data: {
@@ -48,7 +48,8 @@ export const PATCH = withErrorHandler(async (request: NextRequest, { params }: P
 
     await tx.auditLog.create({
       data: {
-        userId: actor?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "role_change",
         targetTable: "Users",
         rowCount: 1,

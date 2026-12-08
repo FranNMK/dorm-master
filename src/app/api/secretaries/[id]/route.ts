@@ -3,17 +3,18 @@
  * GET   /api/secretaries/[id]  — fetch a single record
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.dormSecretary.findUnique({
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.dormSecretary.findUnique({
     where: { id: Number(params.id) },
     include: {
       student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -26,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(record.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${record.dormCode}" is outside your assigned dorm scope` },
@@ -38,10 +39,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.dormSecretary.findUnique({
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.dormSecretary.findUnique({
     where: { id: Number(params.id) },
   });
 
@@ -49,7 +51,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(record.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${record.dormCode}" is outside your assigned dorm scope` },
@@ -57,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     );
   }
 
-  const updated = await prisma.dormSecretary.update({
+  const updated = await db.dormSecretary.update({
     where: { id: Number(params.id) },
     data: { isActive: false },
     include: {

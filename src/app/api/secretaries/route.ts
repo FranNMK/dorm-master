@@ -3,14 +3,15 @@
  * POST /api/secretaries  — assign a student as secretary/assistant_secretary
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, SecretaryRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const dormCode = sp.get("dormCode") || undefined;
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && dormCode && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
   };
 
   const [data, total] = await Promise.all([
-    prisma.dormSecretary.findMany({
+    db.dormSecretary.findMany({
       where,
       include: {
         student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -45,16 +46,17 @@ export async function GET(request: NextRequest) {
       skip,
       take: limit,
     }),
-    prisma.dormSecretary.count({ where }),
+    db.dormSecretary.count({ where }),
   ]);
 
   return NextResponse.json({ data, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { stAdmNo, dormCode, yearId, role } = body;
 
@@ -65,7 +67,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -81,7 +83,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Enforce: one active secretary of each role type per dorm per year
-  const existing = await prisma.dormSecretary.findFirst({
+  const existing = await db.dormSecretary.findFirst({
     where: { dormCode, yearId: Number(yearId), role: role as SecretaryRole, isActive: true },
   });
   if (existing) {
@@ -94,7 +96,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Enforce: student cannot hold the same role in the same year (unique constraint)
-  const duplicate = await prisma.dormSecretary.findFirst({
+  const duplicate = await db.dormSecretary.findFirst({
     where: { stAdmNo, yearId: Number(yearId), role: role as SecretaryRole },
   });
   if (duplicate) {
@@ -104,8 +106,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const record = await prisma.dormSecretary.create({
+  const record = await db.dormSecretary.create({
     data: {
+      schoolId: ctx.schoolId,
       stAdmNo,
       dormCode,
       yearId: Number(yearId),

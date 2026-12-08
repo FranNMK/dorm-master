@@ -6,8 +6,8 @@
  * Archiving is handled by /api/admin/archive — not here.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params {
@@ -15,14 +15,15 @@ interface Params {
 }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
-  const isAdmin = role === UserRole.admin;
+  const db = tenantDb(ctx.schoolId);
+  const isAdmin = ctx.role === UserRole.admin;
+  const scope = ctx.dormScope;
 
-  const student = await prisma.student.findUnique({
-    where: { stAdmNo: params.id },
+  const student = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: params.id } },
     select: {
       stAdmNo: true,
       stName: true,
@@ -69,11 +70,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const student = await prisma.student.findUnique({
-    where: { stAdmNo: params.id },
+  const db = tenantDb(ctx.schoolId);
+  const student = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: params.id } },
     include: {
       bedsAssignments: {
         where: { endDate: null },
@@ -86,8 +88,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Student not found" }, { status: 404 });
   }
 
-  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
-  const isAdmin = role === UserRole.admin;
+  const isAdmin = ctx.role === UserRole.admin;
+  const scope = ctx.dormScope;
 
   const currentDorm = student.bedsAssignments[0]?.bed.dormCode;
   if (scope !== null && currentDorm && !scope.includes(currentDorm)) {
@@ -112,7 +114,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 
   if (yearId !== undefined) {
-    const year = await prisma.academicYear.findUnique({ where: { yearId } });
+    const year = await db.academicYear.findUnique({ where: { yearId } });
     if (!year) {
       return NextResponse.json({ error: `Academic year ${yearId} not found` }, { status: 400 });
     }
@@ -123,8 +125,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const effectiveClass = cClass ?? student.cClass;
   const isCBC = cbcClasses.has(effectiveClass);
 
-  const updated = await prisma.student.update({
-    where: { stAdmNo: params.id },
+  const updated = await db.student.update({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: params.id } },
     data: {
       ...(stName !== undefined && { stName: stName.trim() }),
       ...(cClass !== undefined && { cClass: cClass.trim() }),

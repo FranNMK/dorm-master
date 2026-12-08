@@ -8,13 +8,15 @@
  *   userId  : filter by actor email
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const sp = request.nextUrl.searchParams;
   const page = Math.max(1, Number(sp.get("page") ?? 1));
@@ -28,8 +30,8 @@ export async function GET(request: NextRequest) {
   };
 
   const [total, logs] = await Promise.all([
-    prisma.auditLog.count({ where }),
-    prisma.auditLog.findMany({
+    db.auditLog.count({ where }),
+    db.auditLog.findMany({
       where,
       orderBy: { timestamp: "desc" },
       skip: (page - 1) * limit,

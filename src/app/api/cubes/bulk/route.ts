@@ -15,13 +15,13 @@
  * Role: admin or dorm_master.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
   let body: { dormCode: string; count: number; locationPrefix: string };
   try {
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "locationPrefix is required (e.g. Block A)" }, { status: 400 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(dormCode.trim())) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
@@ -50,28 +50,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const db = tenantDb(ctx.schoolId);
+
   // Verify dorm exists
-  const dorm = await prisma.dorm.findUnique({ where: { dormCode: dormCode.trim() } });
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: dormCode.trim() } },
+  });
   if (!dorm) {
     return NextResponse.json({ error: `Dorm "${dormCode}" not found` }, { status: 400 });
   }
 
   // Find how many cubes with this prefix already exist so numbering continues from there
   const prefix = locationPrefix.trim();
-  const existingCount = await prisma.cube.count({
+  const existingCount = await db.cube.count({
     where: { dormCode: dormCode.trim(), location: { startsWith: prefix } },
   });
 
   // Build insert data — numbered from (existingCount + 1)
   const data = Array.from({ length: count }, (_, i) => ({
+    schoolId: ctx.schoolId,
     dormCode: dormCode.trim(),
     location: `${prefix} ${existingCount + i + 1}`,
   }));
 
-  await prisma.cube.createMany({ data });
+  await db.cube.createMany({ data });
 
   // Return the newly created cubes
-  const cubes = await prisma.cube.findMany({
+  const cubes = await db.cube.findMany({
     where: {
       dormCode: dormCode.trim(),
       location: { in: data.map((d) => d.location) },

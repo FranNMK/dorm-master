@@ -10,16 +10,17 @@
  *              reject non-single beds.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { assignBedSchema } from "@/lib/validators";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const dormCode = sp.get("dormCode");
   const yearId = sp.get("yearId");
@@ -28,7 +29,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && dormCode && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -53,7 +54,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   if (yearId) where.yearId = Number(yearId);
 
   const [allocations, total] = await Promise.all([
-    prisma.bedsAssignment.findMany({
+    db.bedsAssignment.findMany({
       where,
       include: {
         student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -72,20 +73,23 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       skip,
       take: limit,
     }),
-    prisma.bedsAssignment.count({ where }),
+    db.bedsAssignment.count({ where }),
   ]);
 
   return NextResponse.json({ allocations, total, page, limit });
 });
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const { stAdmNo, bedNo, yearId } = await parseJsonBody(request, assignBedSchema);
 
   // Check student exists and is active
-  const student = await prisma.student.findUnique({ where: { stAdmNo: stAdmNo.trim() } });
+  const student = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: stAdmNo.trim() } },
+  });
   if (!student) {
     return NextResponse.json({ error: "Student not found" }, { status: 404 });
   }
@@ -94,12 +98,14 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // Check bed exists
-  const bed = await prisma.bed.findUnique({ where: { bedNo: bedNo.trim() } });
+  const bed = await db.bed.findUnique({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: bedNo.trim() } },
+  });
   if (!bed) {
     return NextResponse.json({ error: "Bed not found" }, { status: 404 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(bed.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${bed.dormCode}" is outside your assigned dorm scope` },
@@ -130,7 +136,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // FR-12 — Student must not already have an open allocation this year
-  const existingAllocation = await prisma.bedsAssignment.findFirst({
+  const existingAllocation = await db.bedsAssignment.findFirst({
     where: { stAdmNo: stAdmNo.trim(), yearId: Number(yearId), endDate: null },
     include: { bed: { select: { bedNo: true, dormCode: true } } },
   });
@@ -144,9 +150,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // Run in a transaction: create assignment + mark bed occupied
-  const [assignment] = await prisma.$transaction([
-    prisma.bedsAssignment.create({
+  const [assignment] = await db.$transaction([
+    db.bedsAssignment.create({
       data: {
+        schoolId: ctx.schoolId,
         stAdmNo: stAdmNo.trim(),
         bedNo: bedNo.trim(),
         yearId: Number(yearId),
@@ -159,8 +166,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         academicYear: { select: { label: true } },
       },
     }),
-    prisma.bed.update({
-      where: { bedNo: bedNo.trim() },
+    db.bed.update({
+      where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: bedNo.trim() } },
       data: { isOccupied: true },
     }),
   ]);

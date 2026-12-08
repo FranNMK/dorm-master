@@ -3,21 +3,22 @@
  * POST /api/cleaning-groups        — create a new CleaningGroup under an area
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, AssignmentCondition } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const areaId = sp.get("areaId") ? Number(sp.get("areaId")) : undefined;
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
   const showAll = sp.get("showAll") === "true";
 
-  const data = await prisma.cleaningGroup.findMany({
+  const data = await db.cleaningGroup.findMany({
     where: {
       ...(showAll ? {} : { isActive: true }),
       ...(areaId && { areaId }),
@@ -36,8 +37,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const body = await request.json();
   const { areaId, yearId, groupName, headcount, supervisorAdmNo, condition, conditionValue } = body;
@@ -58,7 +61,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Validate supervisorAdmNo is an active Prefect for this year
-  const activePrefect = await prisma.prefect.findFirst({
+  const activePrefect = await db.prefect.findFirst({
     where: { stAdmNo: supervisorAdmNo, yearId: Number(yearId), isActive: true },
   });
   if (!activePrefect) {
@@ -69,8 +72,15 @@ export async function POST(request: NextRequest) {
   }
 
   // Duplicate group name under same area+year
-  const dup = await prisma.cleaningGroup.findUnique({
-    where: { areaId_yearId_groupName: { areaId: Number(areaId), yearId: Number(yearId), groupName: groupName.trim() } },
+  const dup = await db.cleaningGroup.findUnique({
+    where: {
+      schoolId_areaId_yearId_groupName: {
+        schoolId: ctx.schoolId,
+        areaId: Number(areaId),
+        yearId: Number(yearId),
+        groupName: groupName.trim(),
+      },
+    },
   });
   if (dup) {
     return NextResponse.json(
@@ -81,8 +91,9 @@ export async function POST(request: NextRequest) {
 
   const condVal = (condition && condition !== "open") ? (conditionValue?.trim() || null) : null;
 
-  const record = await prisma.cleaningGroup.create({
+  const record = await db.cleaningGroup.create({
     data: {
+      schoolId: ctx.schoolId,
       areaId: Number(areaId),
       yearId: Number(yearId),
       groupName: groupName.trim(),

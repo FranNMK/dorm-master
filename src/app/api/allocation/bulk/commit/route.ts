@@ -18,23 +18,24 @@
  * FR-14, FR-18
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import type { AllocatedPair } from "@/lib/allocator";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { bulkCommitSchema } from "@/lib/validators";
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const { allocated, yearId, seed, classCode, primaryCategory } = await parseJsonBody(
     request,
     bulkCommitSchema
   );
 
-  const [user, scope] = await Promise.all([getSessionUser(), getSessionDormScope()]);
+  const scope = ctx.dormScope;
 
   // Re-validate each pairing before writing
   const conflicts: string[] = [];
@@ -45,11 +46,11 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
   // Fetch current state of all beds and students in one round-trip
   const [currentBeds, existingAllocations] = await Promise.all([
-    prisma.bed.findMany({
+    db.bed.findMany({
       where: { bedNo: { in: bedNos } },
       select: { bedNo: true, dormCode: true, isOccupied: true, bedStatus: true },
     }),
-    prisma.bedsAssignment.findMany({
+    db.bedsAssignment.findMany({
       where: {
         stAdmNo: { in: stAdmNos },
         yearId: Number(yearId),
@@ -106,10 +107,11 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const countFallback = validPairs.filter((p) => p.isFallback).length;
 
   // Write all valid pairs in a single transaction
-  await prisma.$transaction([
+  await db.$transaction([
     ...validPairs.map((pair) =>
-      prisma.bedsAssignment.create({
+      db.bedsAssignment.create({
         data: {
+          schoolId: ctx.schoolId,
           stAdmNo: pair.stAdmNo,
           bedNo: pair.bedNo,
           yearId: Number(yearId),
@@ -119,14 +121,15 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       })
     ),
     ...validPairs.map((pair) =>
-      prisma.bed.update({
-        where: { bedNo: pair.bedNo },
+      db.bed.update({
+        where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: pair.bedNo } },
         data: { isOccupied: true },
       })
     ),
-    prisma.auditLog.create({
+    db.auditLog.create({
       data: {
-        userId: user?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "bulk_allocate",
         targetTable: "BedsAssignment",
         rowCount: validPairs.length,

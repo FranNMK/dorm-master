@@ -19,13 +19,13 @@
  * Role: admin or dorm_master.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
   let body: { dormCode: string; cubeId: number; count: number; prefix: string };
   try {
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "prefix is required (e.g. A)" }, { status: 400 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(dormCode.trim())) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
@@ -57,14 +57,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const db = tenantDb(ctx.schoolId);
+
   // Verify dorm exists
-  const dorm = await prisma.dorm.findUnique({ where: { dormCode: dormCode.trim() } });
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: dormCode.trim() } },
+  });
   if (!dorm) {
     return NextResponse.json({ error: `Dorm "${dormCode}" not found` }, { status: 400 });
   }
 
   // Verify cube exists and belongs to the same dorm (FR-11)
-  const cube = await prisma.cube.findUnique({ where: { cubeId } });
+  const cube = await db.cube.findUnique({ where: { cubeId } });
   if (!cube) {
     return NextResponse.json({ error: `Cube #${cubeId} not found` }, { status: 400 });
   }
@@ -77,8 +81,8 @@ export async function POST(request: NextRequest) {
 
   const bedPrefix = prefix.trim().toUpperCase();
 
-  // Find how many beds with this prefix pattern already exist globally to guarantee uniqueness
-  const existingBeds = await prisma.bed.findMany({
+  // Find how many beds with this prefix pattern already exist in this school
+  const existingBeds = await db.bed.findMany({
     where: { bedNo: { startsWith: `${bedPrefix}-` } },
     select: { bedNo: true },
   });
@@ -99,8 +103,9 @@ export async function POST(request: NextRequest) {
   );
 
   // Insert all beds
-  await prisma.bed.createMany({
+  await db.bed.createMany({
     data: bedNos.map((bedNo) => ({
+      schoolId: ctx.schoolId,
       bedNo,
       dormCode: dormCode.trim(),
       cubeId,
@@ -111,7 +116,7 @@ export async function POST(request: NextRequest) {
   });
 
   // Return newly created beds
-  const beds = await prisma.bed.findMany({
+  const beds = await db.bed.findMany({
     where: { bedNo: { in: bedNos } },
     include: {
       dorm: { select: { dName: true } },

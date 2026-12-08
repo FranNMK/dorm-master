@@ -14,14 +14,16 @@
  * Returns: { unassigned: number }
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const body = await request.json();
   const { yearId, areaId, classes, mode } = body as {
@@ -56,7 +58,7 @@ export async function POST(request: NextRequest) {
   // If class filter is set, only touch students who are in those classes (for this year)
   if (!removeAll && classes && classes.length > 0) {
     // Fetch the stAdmNos of students in the requested classes for this year
-    const students = await prisma.student.findMany({
+    const students = await db.student.findMany({
       where: { yearId: numYearId, status: "active", cClass: { in: classes } },
       select: { stAdmNo: true },
     });
@@ -69,7 +71,7 @@ export async function POST(request: NextRequest) {
     where.stAdmNo = { in: admNos };
   }
 
-  const result = await prisma.cleanerAssignment.updateMany({
+  const result = await db.cleanerAssignment.updateMany({
     where,
     data: { isActive: false },
   });

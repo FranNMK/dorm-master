@@ -5,40 +5,42 @@
  * Query params: page (default 1), limit (default 50)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const page = Math.max(1, parseInt(sp.get("page") ?? "1"));
   const limit = Math.min(100, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   const where = scope !== null ? { dormCode: { in: scope } } : undefined;
 
   const [dorms, total] = await Promise.all([
-    prisma.dorm.findMany({
+    db.dorm.findMany({
       where,
       orderBy: { dName: "asc" },
       include: { _count: { select: { beds: true, cubes: true } } },
       skip,
       take: limit,
     }),
-    prisma.dorm.count({ where }),
+    db.dorm.count({ where }),
   ]);
 
   return NextResponse.json({ dorms, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { dormCode, dName, capacity, patron } = body;
 
@@ -49,7 +51,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const existing = await prisma.dorm.findUnique({ where: { dormCode: dormCode.trim() } });
+  const normalizedCode = dormCode.trim().toUpperCase();
+  const existing = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: normalizedCode } },
+  });
   if (existing) {
     return NextResponse.json(
       { error: `Dorm code "${dormCode}" already exists` },
@@ -57,9 +62,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const dorm = await prisma.dorm.create({
+  const dorm = await db.dorm.create({
     data: {
-      dormCode: dormCode.trim().toUpperCase(),
+      schoolId: ctx.schoolId,
+      dormCode: normalizedCode,
       dName: dName.trim(),
       capacity: capacity ? Number(capacity) : 0,
       patron: patron.trim(),

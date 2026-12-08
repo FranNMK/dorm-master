@@ -7,22 +7,23 @@
  * - Does NOT delete the record — history is preserved
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
 
 export async function PATCH(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const assignId = Number(params.id);
   if (isNaN(assignId)) {
     return NextResponse.json({ error: "Invalid allocation ID" }, { status: 400 });
   }
 
-  const assignment = await prisma.bedsAssignment.findUnique({
+  const assignment = await db.bedsAssignment.findUnique({
     where: { assignId },
     include: { bed: { select: { dormCode: true } } },
   });
@@ -31,7 +32,7 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Allocation not found" }, { status: 404 });
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(assignment.bed.dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${assignment.bed.dormCode}" is outside your assigned dorm scope` },
@@ -47,8 +48,8 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
   }
 
   // Transaction: close allocation + free the bed
-  const [updated] = await prisma.$transaction([
-    prisma.bedsAssignment.update({
+  const [updated] = await db.$transaction([
+    db.bedsAssignment.update({
       where: { assignId },
       data: { endDate: new Date() },
       include: {
@@ -56,8 +57,8 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
         bed: { select: { bedNo: true, dormCode: true } },
       },
     }),
-    prisma.bed.update({
-      where: { bedNo: assignment.bedNo },
+    db.bed.update({
+      where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: assignment.bedNo } },
       data: { isOccupied: false },
     }),
   ]);
