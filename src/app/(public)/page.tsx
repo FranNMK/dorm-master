@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Carousel, { type CarouselSlide } from "@/components/Carousel";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
 // Local school images — statically imported so Next.js optimises them
 import img1 from "./img/img1.jpg";
@@ -8,36 +10,39 @@ import img3 from "./img/img3.png";
 import img4 from "./img/img4.webp";
 import img5 from "./img/img5.jpeg";
 
+const school = getSchoolConfig();
+
 export const metadata: Metadata = {
-  title: "Kigumo Bendera Senior School — Dorm Management",
-  description:
-    "Web-based boarding dorm management system for Kigumo Bendera Senior School, Kenya.",
+  title: {
+    absolute: `${brandConfig.displayName} — ${school.schoolName}`,
+  },
+  description: `${brandConfig.displayName} boarding dorm management system — pilot deployment at ${school.schoolName}, Kenya.`,
 };
 
 const SLIDES: CarouselSlide[] = [
   {
     src: img1,
-    alt: "Kigumo Bendera Senior School campus — school grounds and buildings",
-    caption: "Welcome to Kigumo Bendera Senior School",
+    alt: `${school.schoolName} campus — school grounds and buildings`,
+    caption: `Welcome to ${school.schoolName}`,
   },
   {
     src: img2,
-    alt: "School facilities at Kigumo Bendera Senior School",
+    alt: `School facilities at ${school.schoolName}`,
     caption: "Our Campus",
   },
   {
     src: img3,
-    alt: "Students at Kigumo Bendera Senior School",
-    caption: "Student Life at Kigumo Bendera",
+    alt: `Students at ${school.schoolName}`,
+    caption: `Student Life at ${school.shortName}`,
   },
   {
     src: img4,
-    alt: "Dormitory facilities at Kigumo Bendera Senior School",
+    alt: `Dormitory facilities at ${school.schoolName}`,
     caption: "Comfortable Boarding Facilities",
   },
   {
     src: img5,
-    alt: "Kigumo Bendera Senior School — academic excellence and discipline",
+    alt: `${school.schoolName} — academic excellence and discipline`,
     caption: "Building Tomorrow's Leaders",
   },
 ];
@@ -53,13 +58,12 @@ export default function HomePage() {
       {/* ── Welcome section ───────────────────────────────────────── */}
       <section className="max-w-4xl mx-auto px-4 py-12 text-center">
         <h1 className="text-2xl md:text-3xl font-bold text-primary mb-4">
-          Welcome to Kigumo Bendera Senior School
+          {brandConfig.displayName} at {school.schoolName}
         </h1>
         <p className="text-neutral-text/70 text-base leading-relaxed max-w-2xl mx-auto">
-          Kigumo Bendera Senior School is a leading boarding institution in
-          Kenya committed to academic excellence, discipline, and holistic
-          student development. Our modern dorm management system keeps our
-          boarding facilities organised and transparent.
+          {brandConfig.displayName} is a web-based boarding and dormitory
+          management system piloted at {school.schoolName} in Kenya to keep
+          boarding facilities organised, transparent, and auditable.
         </p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
           <a

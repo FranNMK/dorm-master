@@ -4,9 +4,11 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import logo from "@/app/(public)/img/Logo.jpeg";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
 function LoginForm() {
+  const school = getSchoolConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
   const from = searchParams.get("from") ?? "/dashboard";
@@ -48,21 +50,21 @@ function LoginForm() {
   return (
     <div className="min-h-screen bg-neutral flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
-        {/* Logo + school name */}
+        {/* Brand emblem + school name */}
         <div className="flex flex-col items-center mb-8">
           <Image
-            src={logo}
-            alt="Kigumo Bendera Senior School crest"
-            width={64}
-            height={64}
-            className="rounded-full mb-3"
+            src={brandConfig.logos.emblem}
+            alt={`${brandConfig.displayName} emblem`}
+            width={88}
+            height={88}
+            className="mb-3"
             priority
           />
           <h1 className="text-xl font-bold text-primary text-center">
-            Kigumo Bendera
+            {brandConfig.displayName}
           </h1>
-          <p className="text-xs text-neutral-text/50 mt-0.5">
-            Dorm Management System
+          <p className="text-xs text-neutral-text/50 mt-0.5 text-center">
+            {school.schoolName}
           </p>
         </div>
 
@@ -129,7 +131,7 @@ function LoginForm() {
         </div>
 
         <p className="text-center text-xs text-neutral-text/30 mt-6">
-          &copy; {new Date().getFullYear()} Kigumo Bendera Senior School
+          &copy; {new Date().getFullYear()} {school.schoolName} · {brandConfig.poweredBy}
         </p>
       </div>
     </div>

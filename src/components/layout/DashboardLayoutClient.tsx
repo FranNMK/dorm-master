@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { LogoutModal } from "./LogoutModal";
@@ -35,7 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/admin/audit",          label: "Audit Log",          abbr: "AU", adminOnly: true },
 ];
 
-const STORAGE_KEY = "kbss_sidebar_collapsed";
+const STORAGE_KEY = "dorm_master_sidebar_collapsed";
 
 interface DashboardLayoutClientProps {
   children: React.ReactNode;

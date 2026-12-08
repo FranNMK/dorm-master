@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import logo from "@/app/(public)/img/Logo.jpeg";
+import { brandConfig } from "@/config/brand";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -20,22 +20,22 @@ export default function PublicNav() {
     <header className="bg-primary text-neutral">
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
 
-        {/* Logo + school name */}
+        {/* Brand mark + product name */}
         <Link
           href="/"
           className="flex items-center gap-2.5 hover:opacity-90 transition-opacity"
         >
           <Image
-            src={logo}
-            alt="Kigumo Bendera Senior School crest"
+            src={brandConfig.logos.mark}
+            alt={`${brandConfig.displayName} logo`}
             width={38}
             height={38}
-            className="rounded-full object-cover flex-shrink-0"
+            className="flex-shrink-0"
             priority
           />
           <span className="font-bold text-sm md:text-base tracking-wide leading-tight">
-            Kigumo Bendera<br className="hidden sm:block" />
-            <span className="text-accent text-xs font-medium md:text-sm"> Dorms</span>
+            Dorm<br className="hidden sm:block" />
+            <span className="text-accent text-xs font-medium md:text-sm"> Master</span>
           </span>
         </Link>
 

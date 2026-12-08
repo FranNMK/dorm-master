@@ -3,7 +3,7 @@ import Link from "next/link";
 import StudentForm from "@/components/students/StudentForm";
 
 export const metadata: Metadata = {
-  title: "Add Student — Kigumo Bendera Dorms",
+  title: "Add Student",
 };
 
 export default function NewStudentPage() {

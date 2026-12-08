@@ -1,7 +1,13 @@
 {
-  "name": "kbss-scaffold",
+  "name": "dorm-master",
   "version": "0.1.0",
   "private": true,
+  "description": "Boarding and dormitory management system",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FranNMK/dorm-master.git"
+  },
+  "homepage": "https://github.com/FranNMK/dorm-master#readme",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +16,7 @@
     "test": "jest --config jest.config.js --no-coverage",
     "test:cov": "jest --config jest.config.js --coverage",
     "test:watch": "jest --config jest.config.js --watch",
-    "db:seed": "tsc prisma/seed.ts --outDir node_modules/.cache/kbss-seed --module commonjs --target es2020 --moduleResolution node --esModuleInterop --strict --skipLibCheck && node node_modules/.cache/kbss-seed/seed.js",
+    "db:seed": "tsc prisma/seed.ts --outDir node_modules/.cache/dorm-master-seed --module commonjs --target es2020 --moduleResolution node --esModuleInterop --strict --skipLibCheck && node node_modules/.cache/dorm-master-seed/seed.js",
     "postinstall": "prisma generate --schema=prisma/schema.prisma || exit 0"
   },
   "dependencies": {

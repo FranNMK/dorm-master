@@ -31,7 +31,7 @@ describe("getSessionRole()", () => {
 
   it("returns dorm_master when session.role = dorm_master", async () => {
     mockGetSession.mockResolvedValue({
-      userId: 2, email: "master@kbss.ac.ke",
+      userId: 2, email: "master@dorm-master-demo.local",
       name: "Dorm Master", role: UserRole.dorm_master,
     });
     expect(await getSessionRole()).toBe(UserRole.dorm_master);
@@ -39,7 +39,7 @@ describe("getSessionRole()", () => {
 
   it("returns unassigned when session.role = unassigned", async () => {
     mockGetSession.mockResolvedValue({
-      userId: 3, email: "new@kbss.ac.ke",
+      userId: 3, email: "new@dorm-master-demo.local",
       name: "New User", role: UserRole.unassigned,
     });
     expect(await getSessionRole()).toBe(UserRole.unassigned);

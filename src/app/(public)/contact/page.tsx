@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
+
+const school = getSchoolConfig();
 
 export const metadata: Metadata = {
-  title: "Contact / Support — Kigumo Bendera Dorms",
-  description:
-    "Contact and support information for the Kigumo Bendera dorm management system.",
+  title: "Contact / Support",
+  description: `Contact and support information for ${brandConfig.displayName} (${school.schoolName}).`,
 };
 
 export default function ContactPage() {
@@ -19,22 +22,22 @@ export default function ContactPage() {
         {/* School contact */}
         <section className="border border-primary/15 rounded-sm p-5">
           <h2 className="text-sm font-semibold text-primary mb-4">
-            🏫 School Administration
+            🏫 Pilot School Administration
           </h2>
           <dl className="space-y-3 text-sm">
             <div>
               <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
-                School
+                Pilot School
               </dt>
               <dd className="text-neutral-text/80">
-                Kigumo Bendera Senior School
+                {school.schoolName}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
                 Location
               </dt>
-              <dd className="text-neutral-text/80">Kigumo, Murang&apos;a County, Kenya</dd>
+              <dd className="text-neutral-text/80">{school.location}</dd>
             </div>
             <div>
               <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
@@ -66,10 +69,10 @@ export default function ContactPage() {
               </dt>
               <dd>
                 <a
-                  href="mailto:support@fksystems.africa"
+                  href={`mailto:${brandConfig.supportEmail}`}
                   className="text-primary underline hover:text-accent transition-colors"
                 >
-                  support@fksystems.africa
+                  {brandConfig.supportEmail}
                 </a>
               </dd>
             </div>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Reports — Kigumo Bendera Dorms",
+  title: "Reports",
   description: "View, print, and export dorm management reports.",
 };
 
