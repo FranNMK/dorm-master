@@ -5,8 +5,8 @@
  * Both routes are admin-only.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params {
@@ -16,15 +16,16 @@ interface Params {
 // ── PATCH ─────────────────────────────────────────────────────────────────
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const yearId = parseInt(params.yearId);
   if (isNaN(yearId)) {
     return NextResponse.json({ error: "Invalid yearId" }, { status: 400 });
   }
 
-  const existing = await prisma.academicYear.findUnique({ where: { yearId } });
+  const existing = await db.academicYear.findUnique({ where: { yearId } });
   if (!existing) {
     return NextResponse.json({ error: "Academic year not found" }, { status: 404 });
   }
@@ -42,7 +43,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "label cannot be empty" }, { status: 400 });
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await db.$transaction(async (tx) => {
     // If marking this year as current, clear the flag on all others first
     if (isCurrent === true) {
       await tx.academicYear.updateMany({
@@ -76,25 +77,26 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 // ── DELETE ────────────────────────────────────────────────────────────────
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const yearId = parseInt(params.yearId);
   if (isNaN(yearId)) {
     return NextResponse.json({ error: "Invalid yearId" }, { status: 400 });
   }
 
-  const existing = await prisma.academicYear.findUnique({ where: { yearId } });
+  const existing = await db.academicYear.findUnique({ where: { yearId } });
   if (!existing) {
     return NextResponse.json({ error: "Academic year not found" }, { status: 404 });
   }
 
   // Count all linked records — deletion is blocked if any exist
   const [students, bedsAssignments, dormSecretaries, cleanerAssignments] = await Promise.all([
-    prisma.student.count({ where: { yearId } }),
-    prisma.bedsAssignment.count({ where: { yearId } }),
-    prisma.dormSecretary.count({ where: { yearId } }),
-    prisma.cleanerAssignment.count({ where: { yearId } }),
+    db.student.count({ where: { yearId } }),
+    db.bedsAssignment.count({ where: { yearId } }),
+    db.dormSecretary.count({ where: { yearId } }),
+    db.cleanerAssignment.count({ where: { yearId } }),
   ]);
 
   const totalLinked = students + bedsAssignments + dormSecretaries + cleanerAssignments;
@@ -109,7 +111,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     );
   }
 
-  await prisma.academicYear.delete({ where: { yearId } });
+  await db.academicYear.delete({ where: { yearId } });
 
   return NextResponse.json({ deleted: true });
 }

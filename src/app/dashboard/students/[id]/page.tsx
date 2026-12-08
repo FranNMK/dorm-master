@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { prisma } from "@/lib/db";
-import { getSessionRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { getTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import StudentForm from "@/components/students/StudentForm";
 
@@ -11,24 +11,33 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const student = await prisma.student.findUnique({
-    where: { stAdmNo: decodeURIComponent(params.id) },
+  const ctx = await getTenantContext();
+  if (!ctx) {
+    return { title: "Edit Student — Dorm-Master" };
+  }
+  const db = tenantDb(ctx.schoolId);
+  const student = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: decodeURIComponent(params.id) } },
     select: { stName: true },
   });
   return {
     title: student
-      ? `Edit ${student.stName}`
-      : "Edit Student",
+      ? `Edit ${student.stName} — Dorm-Master`
+      : "Edit Student — Dorm-Master",
   };
 }
 
 export default async function EditStudentPage({ params }: Props) {
-  const stAdmNo = decodeURIComponent(params.id);
-  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
-  const isAdmin = role === UserRole.admin;
+  const ctx = await getTenantContext();
+  if (!ctx) redirect("/login");
 
-  const student = await prisma.student.findUnique({
-    where: { stAdmNo },
+  const stAdmNo = decodeURIComponent(params.id);
+  const isAdmin = ctx.role === UserRole.admin;
+  const scope = ctx.dormScope;
+  const db = tenantDb(ctx.schoolId);
+
+  const student = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo } },
     select: {
       stAdmNo: true,
       stName: true,

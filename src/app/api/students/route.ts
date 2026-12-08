@@ -12,13 +12,15 @@
  *   limit    — results per page (default: 50)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, StudentStatus } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const { searchParams } = request.nextUrl;
   const search = searchParams.get("search") ?? "";
@@ -55,8 +57,8 @@ export async function GET(request: NextRequest) {
   if (requiresSingleBedParam === "true") where.requiresSingleBed = true;
   if (requiresSingleBedParam === "false") where.requiresSingleBed = false;
 
-  const [role, scope] = await Promise.all([getSessionRole(), getSessionDormScope()]);
-  const isAdmin = role === UserRole.admin;
+  const isAdmin = ctx.role === UserRole.admin;
+  const scope = ctx.dormScope;
 
   // Dorm Master scope: show unassigned students or students in their assigned dorm(s)
   if (scope !== null) {
@@ -73,7 +75,7 @@ export async function GET(request: NextRequest) {
   }
 
   const [students, total] = await Promise.all([
-    prisma.student.findMany({
+    db.student.findMany({
       where,
       select: {
         stAdmNo: true,
@@ -98,20 +100,20 @@ export async function GET(request: NextRequest) {
       skip,
       take: limit,
     }),
-    prisma.student.count({ where }),
+    db.student.count({ where }),
   ]);
 
   return NextResponse.json({ students, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { stAdmNo, stName, cClass, stream, yearId, assessmentNo, requiresSingleBed, specialNeedNote } = body;
-  const role = await getSessionRole();
-  const isAdmin = role === UserRole.admin;
+  const isAdmin = ctx.role === UserRole.admin;
 
   const CBC_CLASSES = new Set(["G10", "G11", "G12"]);
   const isCBC = CBC_CLASSES.has(cClass?.trim());
@@ -134,8 +136,8 @@ export async function POST(request: NextRequest) {
   }
 
   // Check for duplicate admission number
-  const existing = await prisma.student.findUnique({
-    where: { stAdmNo: stAdmNo.trim() },
+  const existing = await db.student.findUnique({
+    where: { schoolId_stAdmNo: { schoolId: ctx.schoolId, stAdmNo: stAdmNo.trim() } },
   });
   if (existing) {
     return NextResponse.json(
@@ -145,7 +147,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Check academic year exists
-  const year = await prisma.academicYear.findUnique({ where: { yearId } });
+  const year = await db.academicYear.findUnique({ where: { yearId } });
   if (!year) {
     return NextResponse.json(
       { error: `Academic year ${yearId} not found` },
@@ -153,8 +155,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const student = await prisma.student.create({
+  const student = await db.student.create({
     data: {
+      schoolId: ctx.schoolId,
       stAdmNo: stAdmNo.trim(),
       stName: stName.trim(),
       cClass: cClass.trim(),

@@ -1,22 +1,23 @@
 /**
- * Server-side auth helpers — custom session-based auth (no Auth0).
- *
- * requireRole() — call at the top of every API route handler.
- * Returns a 403 NextResponse if the caller's role is not in the allowed list.
- * Returns null if the caller is authorized.
- *
- * Usage:
- *   const denied = await requireRole(["admin"]);
- *   if (denied) return denied;
+ * Server-side auth and tenant context helpers — custom session-based auth.
  */
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { getSession } from "./session";
 import { checkDormScope } from "./utils";
-import { prisma } from "./db";
+import { tenantDb } from "./db";
 
 export { checkDormScope };
 export type { UserRole };
+
+export interface TenantContext {
+  userId: number;
+  email: string;
+  name: string;
+  role: UserRole;
+  schoolId: number;
+  dormScope: string[] | null;
+}
 
 /**
  * Extract the role from the current session.
@@ -37,6 +38,7 @@ export async function getSessionUser(): Promise<{
   email: string;
   name: string;
   role: UserRole;
+  schoolId: number | null;
 } | null> {
   const session = await getSession();
   if (!session) return null;
@@ -45,12 +47,13 @@ export async function getSessionUser(): Promise<{
     email: session.email,
     name: session.name,
     role: session.role,
+    schoolId: typeof session.schoolId === "number" ? session.schoolId : null,
   };
 }
 
 /**
  * Require the caller to have one of the specified roles.
- * Returns a 403 NextResponse if unauthorized, or null if OK.
+ * Returns a 401/403 NextResponse if unauthorized, or null if OK.
  */
 export async function requireRole(
   allowedRoles: UserRole[]
@@ -58,7 +61,20 @@ export async function requireRole(
   const session = await getSession();
 
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized — please log in" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized — please log in" },
+      { status: 401 }
+    );
+  }
+
+  if (
+    (session.role === UserRole.admin || session.role === UserRole.dorm_master) &&
+    (typeof session.schoolId !== "number" || session.schoolId <= 0)
+  ) {
+    return NextResponse.json(
+      { error: "Unauthorized — session missing school context, please log in again" },
+      { status: 401 }
+    );
   }
 
   if (!allowedRoles.includes(session.role)) {
@@ -77,19 +93,107 @@ export async function requireRole(
  * - Dorm Master: returns string[] of allowed dormCodes (empty array if none configured)
  * - Unauthenticated / unassigned: returns []
  */
-export async function getSessionDormScope(): Promise<string[] | null> {
-  const session = await getSession();
+export async function getSessionDormScope(
+  req?: NextRequest
+): Promise<string[] | null> {
+  const session = await getSession(req);
   if (!session) return [];
   if (session.role === UserRole.admin) return null;
   if (session.role !== UserRole.dorm_master) return [];
+  if (typeof session.schoolId !== "number" || session.schoolId <= 0) return [];
 
-  const dbUser = await prisma.user.findUnique({
+  const db = tenantDb(session.schoolId);
+  const dbUser = await db.user.findUnique({
     where: { id: session.userId },
     select: { dormScope: true },
   });
 
   if (!Array.isArray(dbUser?.dormScope)) return [];
   return dbUser.dormScope.filter((d): d is string => typeof d === "string");
+}
+
+/**
+ * Resolve the authenticated tenant context `{ userId, email, name, role, schoolId, dormScope }`.
+ * Rejects sessions without a valid `schoolId` for `admin` and `dorm_master` (returns null,
+ * forcing a re-login for legacy cookies).
+ */
+export async function getTenantContext(
+  req?: NextRequest
+): Promise<TenantContext | null> {
+  const session = await getSession(req);
+  if (!session) return null;
+
+  if (
+    session.role !== UserRole.admin &&
+    session.role !== UserRole.dorm_master
+  ) {
+    return null;
+  }
+
+  if (typeof session.schoolId !== "number" || !Number.isInteger(session.schoolId) || session.schoolId <= 0) {
+    return null;
+  }
+
+  let dormScope: string[] | null = null;
+  if (session.role === UserRole.dorm_master) {
+    const db = tenantDb(session.schoolId);
+    const dbUser = await db.user.findUnique({
+      where: { id: session.userId },
+      select: { dormScope: true },
+    });
+    dormScope = Array.isArray(dbUser?.dormScope)
+      ? dbUser.dormScope.filter((d): d is string => typeof d === "string")
+      : [];
+  }
+
+  return {
+    userId: session.userId,
+    email: session.email,
+    name: session.name,
+    role: session.role,
+    schoolId: session.schoolId,
+    dormScope,
+  };
+}
+
+/**
+ * Convenience guard for API route handlers: validates session, schoolId, and role.
+ * Returns `{ ctx }` on success or `{ error: NextResponse }` on failure.
+ */
+export async function requireTenantContext(
+  allowedRoles: UserRole[] = [UserRole.admin, UserRole.dorm_master],
+  req?: NextRequest
+): Promise<{ ctx: TenantContext; error?: never } | { ctx?: never; error: NextResponse }> {
+  const session = await getSession(req);
+  if (!session) {
+    return {
+      error: NextResponse.json(
+        { error: "Unauthorized — please log in" },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (!allowedRoles.includes(session.role)) {
+    return {
+      error: NextResponse.json(
+        { error: "Forbidden — insufficient role" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  const ctx = await getTenantContext(req);
+  if (!ctx) {
+    return {
+      error: NextResponse.json(
+        { error: "Unauthorized — please log in again" },
+        { status: 401 }
+      ),
+    };
+  }
+
+  return { ctx };
 }
 
 export { checkDormScope as checkDormScopeHelper };

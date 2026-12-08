@@ -4,17 +4,17 @@
  * DELETE /api/dorms/[id]  — permanently delete a dorm (blocked if it has cubes or beds)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { id: string } }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(params.id)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${params.id}" is outside your assigned dorm scope` },
@@ -22,8 +22,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
     );
   }
 
-  const dorm = await prisma.dorm.findUnique({
-    where: { dormCode: params.id },
+  const db = tenantDb(ctx.schoolId);
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: params.id } },
     include: { _count: { select: { beds: true, cubes: true } } },
   });
 
@@ -32,17 +33,20 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
-  const dorm = await prisma.dorm.findUnique({ where: { dormCode: params.id } });
+  const db = tenantDb(ctx.schoolId);
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: params.id } },
+  });
   if (!dorm) return NextResponse.json({ error: "Dorm not found" }, { status: 404 });
 
   const body = await request.json();
   const { dName, capacity, patron } = body;
 
-  const updated = await prisma.dorm.update({
-    where: { dormCode: params.id },
+  const updated = await db.dorm.update({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: params.id } },
     data: {
       ...(dName?.trim() && { dName: dName.trim() }),
       ...(capacity !== undefined && { capacity: Number(capacity) }),
@@ -54,15 +58,18 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
-  const dorm = await prisma.dorm.findUnique({ where: { dormCode: params.id } });
+  const db = tenantDb(ctx.schoolId);
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: params.id } },
+  });
   if (!dorm) return NextResponse.json({ error: "Dorm not found" }, { status: 404 });
 
   const [cubeCount, bedCount] = await Promise.all([
-    prisma.cube.count({ where: { dormCode: params.id } }),
-    prisma.bed.count({ where: { dormCode: params.id } }),
+    db.cube.count({ where: { dormCode: params.id } }),
+    db.bed.count({ where: { dormCode: params.id } }),
   ]);
 
   if (cubeCount > 0 || bedCount > 0) {
@@ -76,6 +83,8 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     );
   }
 
-  await prisma.dorm.delete({ where: { dormCode: params.id } });
+  await db.dorm.delete({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: params.id } },
+  });
   return NextResponse.json({ deleted: true });
 }

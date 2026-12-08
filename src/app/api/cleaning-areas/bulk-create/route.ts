@@ -8,14 +8,16 @@
  * Returns: { created: CleaningArea[], skipped: string[] }
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const body = await request.json();
   const { names } = body as { names?: unknown };
@@ -33,7 +35,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Fetch existing names in one query
-  const existing = await prisma.cleaningArea.findMany({
+  const existing = await db.cleaningArea.findMany({
     where: { name: { in: trimmed } },
     select: { name: true },
   });
@@ -46,10 +48,10 @@ export async function POST(request: NextRequest) {
 
   if (toCreate.length > 0) {
     // createMany doesn't return records in MySQL; use individual creates in a transaction
-    const records = await prisma.$transaction(
+    const records = await db.$transaction(
       toCreate.map((name) =>
-        prisma.cleaningArea.create({
-          data: { name },
+        db.cleaningArea.create({
+          data: { schoolId: ctx.schoolId, name },
           select: { id: true, name: true, description: true, isActive: true },
         }),
       ),

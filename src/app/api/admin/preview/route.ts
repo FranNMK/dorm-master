@@ -12,13 +12,15 @@
  *   stAdmNo : optional comma-separated list of specific admission numbers (archive only)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const sp = request.nextUrl.searchParams;
   const action = sp.get("action");
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest) {
           ...(yearId && { yearId }),
         };
 
-  const students = await prisma.student.findMany({
+  const students = await db.student.findMany({
     where,
     select: {
       stAdmNo: true,

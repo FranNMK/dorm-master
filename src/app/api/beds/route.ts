@@ -9,13 +9,15 @@
  * This is enforced here in the API; the schema @@index aids the validation query.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, BedStatus, BedCategory } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const sp = request.nextUrl.searchParams;
   const dormCode = sp.get("dormCode");
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(200, parseInt(sp.get("limit") ?? "50"));
   const skip = (page - 1) * limit;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && dormCode && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -51,7 +53,7 @@ export async function GET(request: NextRequest) {
   }
 
   const [beds, total] = await Promise.all([
-    prisma.bed.findMany({
+    db.bed.findMany({
       where,
       orderBy: [{ dormCode: "asc" }, { bedNo: "asc" }],
       include: {
@@ -61,15 +63,15 @@ export async function GET(request: NextRequest) {
       skip,
       take: limit,
     }),
-    prisma.bed.count({ where }),
+    db.bed.count({ where }),
   ]);
 
   return NextResponse.json({ beds, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
   const body = await request.json();
   const { bedNo, dormCode, cubeId, bedStatus, bedCategory } = body;
@@ -81,7 +83,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && !scope.includes(dormCode.trim())) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode.trim()}" is outside your assigned dorm scope` },
@@ -89,14 +91,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const db = tenantDb(ctx.schoolId);
+
   // Check dorm exists
-  const dorm = await prisma.dorm.findUnique({ where: { dormCode: dormCode.trim() } });
+  const dorm = await db.dorm.findUnique({
+    where: { schoolId_dormCode: { schoolId: ctx.schoolId, dormCode: dormCode.trim() } },
+  });
   if (!dorm) {
     return NextResponse.json({ error: `Dorm "${dormCode}" not found` }, { status: 400 });
   }
 
   // FR-11: Verify cube belongs to the same dorm
-  const cube = await prisma.cube.findUnique({ where: { cubeId: Number(cubeId) } });
+  const cube = await db.cube.findUnique({ where: { cubeId: Number(cubeId) } });
   if (!cube) {
     return NextResponse.json({ error: `Cube ${cubeId} not found` }, { status: 400 });
   }
@@ -110,7 +116,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Check duplicate bed number
-  const existing = await prisma.bed.findUnique({ where: { bedNo: bedNo.trim() } });
+  const existing = await db.bed.findUnique({
+    where: { schoolId_bedNo: { schoolId: ctx.schoolId, bedNo: bedNo.trim() } },
+  });
   if (existing) {
     return NextResponse.json({ error: `Bed "${bedNo}" already exists` }, { status: 409 });
   }
@@ -120,8 +128,9 @@ export async function POST(request: NextRequest) {
     ? (bedCategory as BedCategory)
     : BedCategory.lower_odd;
 
-  const bed = await prisma.bed.create({
+  const bed = await db.bed.create({
     data: {
+      schoolId: ctx.schoolId,
       bedNo: bedNo.trim(),
       dormCode: dormCode.trim(),
       cubeId: Number(cubeId),

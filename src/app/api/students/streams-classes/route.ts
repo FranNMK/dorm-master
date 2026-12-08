@@ -8,13 +8,15 @@
  *   yearId — required — filter by academic year
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const yearId = request.nextUrl.searchParams.get("yearId");
 
@@ -23,7 +25,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Fetch all distinct (cClass, stream) pairs for active students in this year
-  const rows = await prisma.student.findMany({
+  const rows = await db.student.findMany({
     where: { yearId: Number(yearId), status: "active" },
     select: { cClass: true, stream: true },
     distinct: ["cClass", "stream"],

@@ -3,14 +3,16 @@
  * POST /api/cleaner-assignments        — manually assign a student to a CleaningGroup
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const sp = request.nextUrl.searchParams;
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
   };
 
   const [data, total] = await Promise.all([
-    prisma.cleanerAssignment.findMany({
+    db.cleanerAssignment.findMany({
       where,
       include: {
         student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -45,15 +47,17 @@ export async function GET(request: NextRequest) {
       skip,
       take: limit,
     }),
-    prisma.cleanerAssignment.count({ where }),
+    db.cleanerAssignment.count({ where }),
   ]);
 
   return NextResponse.json({ data, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const body = await request.json();
   const { stAdmNo, groupId, yearId } = body;
@@ -70,8 +74,8 @@ export async function POST(request: NextRequest) {
 
   // Exclusion check: student must not be an active Prefect or DormSecretary this year
   const [isPrefect, isSecretary] = await Promise.all([
-    prisma.prefect.findFirst({ where: { stAdmNo, yearId: numYearId, isActive: true } }),
-    prisma.dormSecretary.findFirst({ where: { stAdmNo, yearId: numYearId, isActive: true } }),
+    db.prefect.findFirst({ where: { stAdmNo, yearId: numYearId, isActive: true } }),
+    db.dormSecretary.findFirst({ where: { stAdmNo, yearId: numYearId, isActive: true } }),
   ]);
 
   if (isPrefect) {
@@ -89,8 +93,8 @@ export async function POST(request: NextRequest) {
 
   // Duplicate check: reject if the student already has an ACTIVE assignment this year.
   // Allow re-assignment if previous row was soft-deleted (isActive=false) — upsert reactivates it.
-  const existing = await prisma.cleanerAssignment.findUnique({
-    where: { stAdmNo_yearId: { stAdmNo, yearId: numYearId } },
+  const existing = await db.cleanerAssignment.findUnique({
+    where: { schoolId_stAdmNo_yearId: { schoolId: ctx.schoolId, stAdmNo, yearId: numYearId } },
   });
   if (existing?.isActive) {
     return NextResponse.json(
@@ -99,9 +103,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const record = await prisma.cleanerAssignment.upsert({
-    where: { stAdmNo_yearId: { stAdmNo, yearId: numYearId } },
-    create: { stAdmNo, groupId: numGroupId, yearId: numYearId, isActive: true },
+  const record = await db.cleanerAssignment.upsert({
+    where: { schoolId_stAdmNo_yearId: { schoolId: ctx.schoolId, stAdmNo, yearId: numYearId } },
+    create: { schoolId: ctx.schoolId, stAdmNo, groupId: numGroupId, yearId: numYearId, isActive: true },
     update: { groupId: numGroupId, isActive: true },
     include: {
       student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },

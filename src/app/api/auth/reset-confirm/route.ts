@@ -8,7 +8,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import { unsafeDb } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = await prisma.user.findFirst({
+  const user = await unsafeDb.user.findFirst({
     where: {
       resetToken: token.trim(),
       resetExpiry: { gt: new Date() }, // not expired
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
   const passwordHash = await bcrypt.hash(password, 12);
 
-  await prisma.user.update({
+  await unsafeDb.user.update({
     where: { id: user.id },
     data: {
       passwordHash,

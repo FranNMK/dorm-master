@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { LogoutModal } from "./LogoutModal";
+import { SchoolProvider } from "./SchoolContext";
 import { brandConfig } from "@/config/brand";
 
 interface NavItem {
@@ -31,6 +32,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/admin/demote",         label: "Demote Students",    abbr: "DM", adminOnly: true },
   { href: "/dashboard/admin/archive",        label: "Archive Students",   abbr: "AR", adminOnly: true },
   { href: "/dashboard/admin/users",          label: "User Management",    abbr: "UM", adminOnly: true },
+  { href: "/dashboard/admin/school",         label: "School Profile",     abbr: "SP", adminOnly: true },
   { href: "/dashboard/admin/audit",          label: "Audit Log",          abbr: "AU", adminOnly: true },
 ];
 
@@ -41,6 +43,8 @@ interface DashboardLayoutClientProps {
   userEmail: string;
   userName: string;
   userRole: string;
+  schoolName?: string;
+  schoolCode?: string;
 }
 
 export function DashboardLayoutClient({
@@ -48,6 +52,8 @@ export function DashboardLayoutClient({
   userEmail,
   userName,
   userRole,
+  schoolName = brandConfig.name,
+  schoolCode = brandConfig.shortName,
 }: DashboardLayoutClientProps) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -71,6 +77,7 @@ export function DashboardLayoutClient({
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
 
   return (
+    <SchoolProvider value={{ schoolName, schoolCode, userName: userName || userEmail }}>
     <div className="h-screen flex flex-col bg-neutral overflow-hidden print:h-auto print:overflow-visible">
       {/* ── Top bar ── */}
       <header className="bg-primary text-neutral h-14 flex items-center px-4 gap-4 flex-shrink-0">
@@ -85,21 +92,9 @@ export function DashboardLayoutClient({
           <span className="block w-5 h-0.5 bg-neutral" />
         </button>
 
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
-          <Image
-            src={brandConfig.logos.mark}
-            alt={`${brandConfig.displayName} mark`}
-            width={28}
-            height={28}
-            className="flex-shrink-0"
-            priority
-          />
-          {!collapsed && (
-            <span className="font-bold text-base tracking-wide truncate">
-              {brandConfig.displayName}
-            </span>
-          )}
-        </div>
+        <span className="font-bold text-base tracking-wide flex-1 truncate">
+          {collapsed ? schoolCode : schoolName}
+        </span>
 
         <div className="flex items-center gap-3">
           <span className="hidden sm:block text-sm text-neutral/80 truncate max-w-[180px]">
@@ -210,5 +205,6 @@ export function DashboardLayoutClient({
         <LogoutModal onCancel={() => setShowLogoutModal(false)} />
       )}
     </div>
+    </SchoolProvider>
   );
 }

@@ -23,8 +23,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { bulkStudentsSchema } from "@/lib/validators";
@@ -48,13 +48,14 @@ interface RowError {
 }
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const { rows, classCode, yearId } = await parseJsonBody(request, bulkStudentsSchema);
 
   // ── Verify academic year exists ─────────────────────────────────────────
-  const year = await prisma.academicYear.findUnique({ where: { yearId } });
+  const year = await db.academicYear.findUnique({ where: { yearId } });
   if (!year) {
     return NextResponse.json({ error: `Academic year ${yearId} not found` }, { status: 400 });
   }
@@ -98,7 +99,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
   // ── Duplicate detection (single bulk query) ─────────────────────────────
   const allAdmNos = validRows.map((r) => r.stAdmNo);
-  const existing = await prisma.student.findMany({
+  const existing = await db.student.findMany({
     where: { stAdmNo: { in: allAdmNos } },
     select: { stAdmNo: true },
   });
@@ -111,13 +112,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
   if (toInsert.length > 0) {
     // ── Bulk insert — batch $transaction to avoid P2028 on TiDB Serverless ──
-    const user = await getSessionUser();
-
-    // createMany doesn't return rows, so we need a placeholder count.
-    // Run createMany first (outside tx or in batch), then audit log.
-    const [created] = await prisma.$transaction([
-      prisma.student.createMany({
+    const [created] = await db.$transaction([
+      db.student.createMany({
         data: toInsert.map((r) => ({
+          schoolId: ctx.schoolId,
           stAdmNo: r.stAdmNo,
           stName: r.stName,
           cClass: classCode,
@@ -127,9 +125,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
         })),
         skipDuplicates: true,
       }),
-      prisma.auditLog.create({
+      db.auditLog.create({
         data: {
-          userId: user?.email ?? "unknown",
+          schoolId: ctx.schoolId,
+          userId: ctx.email,
           action: "bulk_upload",
           targetTable: "Students",
           rowCount: toInsert.length,

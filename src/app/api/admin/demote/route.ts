@@ -13,8 +13,8 @@
  * Writes an AuditLog row in the same transaction.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { demoteSchema } from "@/lib/validators";
@@ -28,8 +28,10 @@ const PREV_CLASS: Record<string, string | null> = {
 };
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const { class: cClass, stream, yearId, stAdmNo } = await parseJsonBody(
     request,
@@ -52,14 +54,13 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     ...(stAdmNo?.length && { stAdmNo: { in: stAdmNo as string[] } }),
   };
 
-  const user = await getSessionUser();
-
   // Batch form to avoid P2028 on TiDB Serverless
-  const [updated] = await prisma.$transaction([
-    prisma.student.updateMany({ where, data: { cClass: prevClass } }),
-    prisma.auditLog.create({
+  const [updated] = await db.$transaction([
+    db.student.updateMany({ where, data: { cClass: prevClass } }),
+    db.auditLog.create({
       data: {
-        userId: user?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "demote",
         targetTable: "Students",
         rowCount: 0, // actual count in updated; can't reference across batch ops

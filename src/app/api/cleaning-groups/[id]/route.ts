@@ -2,18 +2,19 @@
  * PATCH /api/cleaning-groups/[id]  — edit a CleaningGroup (name, headcount, supervisor, condition, isActive)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, AssignmentCondition } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 interface Params { params: { id: string } }
 
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.cleaningGroup.findUnique({ where: { id: Number(params.id) } });
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.cleaningGroup.findUnique({ where: { id: Number(params.id) } });
   if (!record) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await request.json();
@@ -21,7 +22,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   // Validate new supervisor is an active Prefect
   if (supervisorAdmNo && supervisorAdmNo !== record.supervisorAdmNo) {
-    const activePrefect = await prisma.prefect.findFirst({
+    const activePrefect = await db.prefect.findFirst({
       where: { stAdmNo: supervisorAdmNo, yearId: record.yearId, isActive: true },
     });
     if (!activePrefect) {
@@ -42,7 +43,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       ? (conditionValue !== undefined ? conditionValue?.trim() || null : record.conditionValue)
       : null;
 
-  const updated = await prisma.cleaningGroup.update({
+  const updated = await db.cleaningGroup.update({
     where: { id: Number(params.id) },
     data: {
       ...(groupName?.trim() && { groupName: groupName.trim() }),

@@ -18,6 +18,10 @@ There is no separate backend server or API deployment to manage.
 
 ## 1. Database Setup (TiDB Serverless)
 
+> **Multi-Tenancy Rollout Warning:** Apply the multi-tenant schema to a **NEW** database first (never directly against the existing pilot Production database without a verified backfill). Keep `DATABASE_URL` per-environment (local, preview/staging, production), and **do not point Production at the new database/schema until approved** and the pilot school's data migration is completed (`TODO(frank)`).
+>
+> Onboarding a real second school also requires data-protection steps (`TODO(frank)`).
+
 1. Create a **TiDB Serverless** cluster (recommended region: `eu-central-1` / Frankfurt to sit close to Vercel `fra1`).
 2. Create a database (e.g., `kbss_dorms`) and obtain the MySQL-compatible connection string with TLS (`?sslaccept=strict` or TiDB Cloud CA/SSL query string).
 3. Push the Prisma schema from your local machine using the target database URL:

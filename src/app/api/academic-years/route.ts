@@ -3,15 +3,16 @@
  * POST /api/academic-years  — create a new academic year (admin only)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 export async function GET() {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const years = await prisma.academicYear.findMany({
+  const db = tenantDb(ctx.schoolId);
+  const years = await db.academicYear.findMany({
     orderBy: { yearId: "desc" },
     include: {
       _count: {
@@ -29,9 +30,10 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { label, isCurrent } = body;
 
@@ -41,14 +43,14 @@ export async function POST(request: NextRequest) {
 
   // If marking as current, un-mark any existing current year first
   if (isCurrent) {
-    await prisma.academicYear.updateMany({
+    await db.academicYear.updateMany({
       where: { isCurrent: true },
       data: { isCurrent: false },
     });
   }
 
-  const year = await prisma.academicYear.create({
-    data: { label: label.trim(), isCurrent: !!isCurrent },
+  const year = await db.academicYear.create({
+    data: { label: label.trim(), isCurrent: !!isCurrent, schoolId: ctx.schoolId },
   });
 
   return NextResponse.json(year, { status: 201 });

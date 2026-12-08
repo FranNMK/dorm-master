@@ -9,6 +9,10 @@ body {
 
 /* ── Print stylesheet ───────────────────────────────────────────────────── */
 @media print {
+  @page {
+    margin: 15mm 12mm 18mm 12mm;
+  }
+
   /* Hide everything that's not report content */
   nav,
   aside,
@@ -90,9 +94,24 @@ body {
     text-decoration: none !important;
     color: inherit !important;
   }
+
+  /* Repeating footer on every printed page, sitting in @page bottom margin */
+  .print-footer {
+    display: block !important;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 9pt;
+    color: #666;
+    padding: 4px 0;
+    background: #fff;
+  }
 }
 
 /* Hidden on screen; shown only when printing */
-.print-only {
+.print-only,
+.print-footer {
   display: none;
 }

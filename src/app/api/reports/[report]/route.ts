@@ -8,22 +8,23 @@
  * Query params vary by report — see each handler below.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionDormScope } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 
 interface Params { params: { report: string } }
 
 export async function GET(request: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
   const dormCode = sp.get("dormCode") || undefined;
   const cClass = sp.get("class") || undefined;
 
-  const scope = await getSessionDormScope();
+  const scope = ctx.dormScope;
   if (scope !== null && dormCode && !scope.includes(dormCode)) {
     return NextResponse.json(
       { error: `Forbidden — dorm "${dormCode}" is outside your assigned dorm scope` },
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   switch (params.report) {
     // ── 1. Beds allocation per class ──────────────────────────────
     case "beds-per-class": {
-      const data = await prisma.bedsAssignment.findMany({
+      const data = await db.bedsAssignment.findMany({
         where: {
           endDate: null,
           ...(yearId && { yearId }),
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 2. Beds allocation per dorm ───────────────────────────────
     case "beds-per-dorm": {
-      const data = await prisma.bedsAssignment.findMany({
+      const data = await db.bedsAssignment.findMany({
         where: {
           endDate: null,
           ...(yearId && { yearId }),
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 3. Unoccupied beds ────────────────────────────────────────
     case "unoccupied-beds": {
-      const data = await prisma.bed.findMany({
+      const data = await db.bed.findMany({
         where: {
           isOccupied: false,
           ...scopedBedFilter,
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 4. Beds for repair ────────────────────────────────────────
     case "beds-for-repair": {
-      const data = await prisma.bed.findMany({
+      const data = await db.bed.findMany({
         where: {
           bedStatus: "needs_repair",
           ...scopedBedFilter,
@@ -110,7 +111,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 5. Dorm secretaries ───────────────────────────────────────
     case "dorm-secretaries": {
-      const data = await prisma.dormSecretary.findMany({
+      const data = await db.dormSecretary.findMany({
         where: {
           isActive: true,
           ...scopedBedFilter,
@@ -129,7 +130,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     // ── 6. Dorm cleaners ──────────────────────────────────────────
     case "dorm-cleaners": {
       const areaId = sp.get("areaId") ? Number(sp.get("areaId")) : undefined;
-      const data = await prisma.cleanerAssignment.findMany({
+      const data = await db.cleanerAssignment.findMany({
         where: {
           isActive: true,
           ...(yearId && { yearId }),
@@ -156,7 +157,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
     // ── 7. Class lists ────────────────────────────────────────────
     case "class-lists": {
-      const data = await prisma.student.findMany({
+      const data = await db.student.findMany({
         where: {
           status: "active",
           ...(cClass && { cClass }),

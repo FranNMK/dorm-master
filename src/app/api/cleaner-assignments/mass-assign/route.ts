@@ -14,8 +14,8 @@
  * - All inserts are wrapped in a single Prisma $transaction (all-or-nothing)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
@@ -30,8 +30,10 @@ function fisherYates<T>(arr: T[]): T[] {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const body = await request.json();
   const {
@@ -58,7 +60,7 @@ export async function POST(request: NextRequest) {
 
   // ── 1. Fetch eligible student pool ────────────────────────────────────────
   const [rawStudents, prefectAdmNos, secretaryAdmNos, alreadyAssignedAdmNos] = await Promise.all([
-    prisma.student.findMany({
+    db.student.findMany({
       where: {
         status: "active",
         yearId: numYearId,
@@ -67,15 +69,15 @@ export async function POST(request: NextRequest) {
       },
       select: { stAdmNo: true, cClass: true, stream: true },
     }),
-    prisma.prefect.findMany({
+    db.prefect.findMany({
       where: { yearId: numYearId, isActive: true },
       select: { stAdmNo: true },
     }),
-    prisma.dormSecretary.findMany({
+    db.dormSecretary.findMany({
       where: { yearId: numYearId, isActive: true },
       select: { stAdmNo: true },
     }),
-    prisma.cleanerAssignment.findMany({
+    db.cleanerAssignment.findMany({
       where: { yearId: numYearId, isActive: true },
       select: { stAdmNo: true },
     }),
@@ -90,7 +92,7 @@ export async function POST(request: NextRequest) {
   const eligiblePool = rawStudents.filter((s) => !excludedSet.has(s.stAdmNo));
 
   // ── 2. Fetch active groups for this year (optionally filtered by area) ───
-  const groups = await prisma.cleaningGroup.findMany({
+  const groups = await db.cleaningGroup.findMany({
     where: {
       yearId: numYearId,
       isActive: true,
@@ -107,7 +109,7 @@ export async function POST(request: NextRequest) {
 
   // Fetch area names for the summary (grouped by areaId)
   const areaIds = Array.from(new Set(groups.map((g) => g.areaId)));
-  const areaRecords = await prisma.cleaningArea.findMany({
+  const areaRecords = await db.cleaningArea.findMany({
     where: { id: { in: areaIds } },
     select: { id: true, name: true },
   });
@@ -151,11 +153,11 @@ export async function POST(request: NextRequest) {
   // reactivated (and re-pointed to the new group) instead of re-inserted,
   // which would violate the unique constraint on (stAdmNo, yearId).
   if (upsertData.length > 0) {
-    await prisma.$transaction(
+    await db.$transaction(
       upsertData.map((row) =>
-        prisma.cleanerAssignment.upsert({
-          where: { stAdmNo_yearId: { stAdmNo: row.stAdmNo, yearId: row.yearId } },
-          create: { stAdmNo: row.stAdmNo, groupId: row.groupId, yearId: row.yearId, isActive: true },
+        db.cleanerAssignment.upsert({
+          where: { schoolId_stAdmNo_yearId: { schoolId: ctx.schoolId, stAdmNo: row.stAdmNo, yearId: row.yearId } },
+          create: { schoolId: ctx.schoolId, stAdmNo: row.stAdmNo, groupId: row.groupId, yearId: row.yearId, isActive: true },
           update: { groupId: row.groupId, isActive: true },
         }),
       ),

@@ -3,14 +3,16 @@
  * POST /api/prefects  — assign a student as a prefect with a custom role name
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, PrefectScope } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   const sp = request.nextUrl.searchParams;
   const yearId = sp.get("yearId") ? Number(sp.get("yearId")) : undefined;
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest) {
   };
 
   const [data, total] = await Promise.all([
-    prisma.prefect.findMany({
+    db.prefect.findMany({
       where,
       include: {
         student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -44,16 +46,17 @@ export async function GET(request: NextRequest) {
       skip,
       take: limit,
     }),
-    prisma.prefect.count({ where }),
+    db.prefect.count({ where }),
   ]);
 
   return NextResponse.json({ data, total, page, limit });
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { stAdmNo, yearId, roleName, scope } = body;
 
@@ -72,8 +75,15 @@ export async function POST(request: NextRequest) {
   }
 
   // Enforce: same student cannot hold the same named role in the same year
-  const duplicate = await prisma.prefect.findUnique({
-    where: { stAdmNo_yearId_roleName: { stAdmNo, yearId: Number(yearId), roleName: roleName.trim() } },
+  const duplicate = await db.prefect.findUnique({
+    where: {
+      schoolId_stAdmNo_yearId_roleName: {
+        schoolId: ctx.schoolId,
+        stAdmNo,
+        yearId: Number(yearId),
+        roleName: roleName.trim(),
+      },
+    },
   });
   if (duplicate) {
     return NextResponse.json(
@@ -82,8 +92,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const record = await prisma.prefect.create({
+  const record = await db.prefect.create({
     data: {
+      schoolId: ctx.schoolId,
       stAdmNo,
       yearId: Number(yearId),
       roleName: roleName.trim(),

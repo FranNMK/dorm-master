@@ -22,13 +22,15 @@
  * Role: admin only.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole, getSessionUser } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole, StudentStatus } from "@prisma/client";
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin]);
+  if (error) return error;
+
+  const db = tenantDb(ctx.schoolId);
 
   let body: {
     targetYearId: number;
@@ -66,7 +68,7 @@ export async function POST(request: NextRequest) {
   }
 
   // ── Verify target year exists ─────────────────────────────────────────
-  const targetYear = await prisma.academicYear.findUnique({ where: { yearId: targetYearId } });
+  const targetYear = await db.academicYear.findUnique({ where: { yearId: targetYearId } });
   if (!targetYear) {
     return NextResponse.json({ error: `Academic year ${targetYearId} not found` }, { status: 404 });
   }
@@ -95,17 +97,16 @@ export async function POST(request: NextRequest) {
   }
 
   // ── Perform bulk update ───────────────────────────────────────────────
-  const user = await getSessionUser();
-
   // Batch form to avoid P2028 on TiDB Serverless
-  const [updated] = await prisma.$transaction([
-    prisma.student.updateMany({
+  const [updated] = await db.$transaction([
+    db.student.updateMany({
       where,
       data: { yearId: targetYearId },
     }),
-    prisma.auditLog.create({
+    db.auditLog.create({
       data: {
-        userId: user?.email ?? "unknown",
+        schoolId: ctx.schoolId,
+        userId: ctx.email,
         action: "bulk_reassign_year",
         targetTable: "Students",
         rowCount: 0, // actual count in updated; can't reference across batch ops

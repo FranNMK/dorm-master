@@ -3,18 +3,19 @@
  * PATCH /api/prefects/[id]  — deactivate (remove) a prefect assignment
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 interface Params { params: { id: string } }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.prefect.findUnique({
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.prefect.findUnique({
     where: { id: Number(params.id) },
     include: {
       student: { select: { stAdmNo: true, stName: true, cClass: true, stream: true } },
@@ -30,10 +31,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(_req: NextRequest, { params }: Params) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
-  const record = await prisma.prefect.findUnique({
+  const db = tenantDb(ctx.schoolId);
+  const record = await db.prefect.findUnique({
     where: { id: Number(params.id) },
   });
 
@@ -41,7 +43,7 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });
   }
 
-  const updated = await prisma.prefect.update({
+  const updated = await db.prefect.update({
     where: { id: Number(params.id) },
     data: { isActive: false },
     include: {

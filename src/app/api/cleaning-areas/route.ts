@@ -3,19 +3,20 @@
  * POST /api/cleaning-areas        — create a new CleaningArea
  */
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { requireRole } from "@/lib/auth";
+import { tenantDb } from "@/lib/db";
+import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const sp = request.nextUrl.searchParams;
   const showAll = sp.get("showAll") === "true";
 
-  const data = await prisma.cleaningArea.findMany({
+  const data = await db.cleaningArea.findMany({
     where: showAll ? {} : { isActive: true },
     orderBy: { name: "asc" },
   });
@@ -24,9 +25,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireRole([UserRole.admin, UserRole.dorm_master]);
-  if (denied) return denied;
+  const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
+  if (error) return error;
 
+  const db = tenantDb(ctx.schoolId);
   const body = await request.json();
   const { name, description } = body;
 
@@ -34,8 +36,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "name is required" }, { status: 400 });
   }
 
-  const existing = await prisma.cleaningArea.findUnique({
-    where: { name: name.trim() },
+  const existing = await db.cleaningArea.findUnique({
+    where: { schoolId_name: { schoolId: ctx.schoolId, name: name.trim() } },
   });
   if (existing) {
     return NextResponse.json(
@@ -44,8 +46,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const record = await prisma.cleaningArea.create({
-    data: { name: name.trim(), description: description?.trim() || null },
+  const record = await db.cleaningArea.create({
+    data: { schoolId: ctx.schoolId, name: name.trim(), description: description?.trim() || null },
   });
 
   logger.info("cleaning_area_created", { id: record.id, name: record.name });
