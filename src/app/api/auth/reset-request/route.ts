@@ -46,7 +46,6 @@ export async function POST(request: NextRequest) {
     const schoolLabel = user.school?.name ?? brandConfig.name;
 
     // Send email via Resend — instantiated lazily so build-time env is not required
-    const school = getSchoolConfig();
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: FROM,

@@ -157,7 +157,6 @@ export default function DashboardPage() {
   const dataCards  = MENU_CARDS.filter((c) => !c.adminOnly && c.href !== "/dashboard/reports");
   const reportCard = MENU_CARDS.filter((c) => c.href === "/dashboard/reports");
   const adminCards = MENU_CARDS.filter((c) => c.adminOnly);
-  const school = getSchoolConfig();
 
   return (
     <div className="max-w-6xl mx-auto">

@@ -16,8 +16,6 @@ import {
   applyExcelReportFooter,
 } from "@/lib/report-frame";
 import { UserRole } from "@prisma/client";
-// import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
 
 interface Params { params: { report: string } }
 
@@ -29,7 +27,6 @@ async function buildWorkbook(
   sp: URLSearchParams,
   scope: string[] | null
 ): Promise<ExcelJS.Workbook | null> {
-  const school = getSchoolConfig();
   const wb = new ExcelJS.Workbook();
   wb.creator = brandConfig.name;
   wb.created = new Date();
