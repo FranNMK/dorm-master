@@ -14,7 +14,7 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
 
 ## Naming History
 
-This project began as **Kigumo Bendera Dorms** (`kbss-dorm-system`) for **Kigumo Bendera Senior School**, which remains the pilot school and first tenant. It was renamed **Dorm Master** (`dorm-master`) because the boarding, bed-allocation, and duty-management workflows apply to any boarding school and the primary day-to-day users are dorm masters. The application is currently single-school (configured via [`src/config/school.ts`](src/config/school.ts)); see [`docs/HISTORY.md`](docs/HISTORY.md) for the full rename timeline and compatibility notes.
+This project began as **Kigumo Bendera Dorms** (`kbss-dorm-system`) for **Kigumo Bendera Senior School**, which remains the pilot school. It was renamed **Dorm-Master** (`dorm-master`) and evolved to a multi-school architecture where each school is stored in the database (`School` model); see [`docs/HISTORY.md`](docs/HISTORY.md) for the timeline.
 
 ---
 
@@ -29,12 +29,15 @@ This project began as **Kigumo Bendera Dorms** (`kbss-dorm-system`) for **Kigumo
 ## Live Deployment & Demo Access
 
 - **Live URL:** <!-- TODO(frank): add deployed Vercel production URL -->
-- **Demo Admin Email:** `demo-admin@dorm-master-demo.local` *(seeded only when `ALLOW_SEED=true` on a disposable demo database)*
-- **Demo Admin Password:** <!-- TODO(frank): add demo-only password or instruct reviewers where to obtain DEMO_ADMIN_PASSWORD -->
-- **Demo Dorm Master Email:** `demo-dormmaster@dorm-master-demo.local` *(scoped to `DEMO_NORTH`, `DEMO_EAST`)*
-- **Demo Dorm Master Password:** <!-- TODO(frank): add demo-only password or instruct reviewers where to obtain DEMO_DORMMASTER_PASSWORD -->
+- **Demo Schools (seeded only when `ALLOW_SEED=true` on a disposable demo database):**
+  - **Demo Alpha High School (Fictional)** (`slug: demo-alpha-high`, `code: DALPHA`):
+    - Admin: `demo-alpha-admin@example.invalid` (password from `DEMO_ADMIN_PASSWORD`)
+    - Dorm Master (scoped to `DEMO_NORTH`): `demo-alpha-dm@example.invalid` (password from `DEMO_DORMMASTER_PASSWORD`)
+  - **Demo Beta Academy (Fictional)** (`slug: demo-beta-academy`, `code: DBETA`):
+    - Admin: `demo-beta-admin@example.invalid` (password from `DEMO_ADMIN_PASSWORD`)
+    - Dorm Master (scoped to `DEMO_NORTH`): `demo-beta-dm@example.invalid` (password from `DEMO_DORMMASTER_PASSWORD`)
 
-> **Warning:** Demo accounts are strictly for a disposable demo database. Never run `npm run db:seed` against production data.
+> **Warning:** Demo accounts are strictly for a disposable demo database. Never run `npm run db:seed` against production data. Passwords are supplied via `DEMO_ADMIN_PASSWORD` and `DEMO_DORMMASTER_PASSWORD` environment variables when seeding.
 
 ---
 

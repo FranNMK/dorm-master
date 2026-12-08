@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
-
-const school = getSchoolConfig();
 
 export const metadata: Metadata = {
   title: "Contact / Support",
-  description: `Contact and support information for ${brandConfig.displayName} (${school.schoolName}).`,
+  description: `Contact and support information for ${brandConfig.displayName}.`,
 };
 
 export default function ContactPage() {
@@ -22,30 +19,25 @@ export default function ContactPage() {
         {/* School contact */}
         <section className="border border-primary/15 rounded-sm p-5">
           <h2 className="text-sm font-semibold text-primary mb-4">
-            🏫 Pilot School Administration
+            🏫 School Administration
           </h2>
           <dl className="space-y-3 text-sm">
             <div>
               <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
-                Pilot School
+                Staff Accounts
               </dt>
               <dd className="text-neutral-text/80">
-                {school.schoolName}
+                Contact your school&apos;s Deputy Principal or ICT coordinator to
+                create your account or assign your role.
               </dd>
             </div>
             <div>
               <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
-                Location
-              </dt>
-              <dd className="text-neutral-text/80">{school.location}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-neutral-text/50 uppercase tracking-wide mb-0.5">
-                Role access requests
+                School Profile
               </dt>
               <dd className="text-neutral-text/80">
-                Contact the Deputy Principal or ICT coordinator to have your
-                staff account assigned a role.
+                School contact details and motto are managed by your school&apos;s
+                Admin under <em>Admin → School Profile</em>.
               </dd>
             </div>
           </dl>

@@ -4,10 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
 
 export default function ForgotPasswordPage() {
-  const school = getSchoolConfig();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -42,7 +40,7 @@ export default function ForgotPasswordPage() {
         <div className="flex flex-col items-center mb-8">
           <Image src={brandConfig.logos.mark} alt={`${brandConfig.displayName} mark`} width={56} height={56} className="mb-3" />
           <h1 className="text-xl font-bold text-primary">Reset Password</h1>
-          <p className="text-xs text-neutral-text/50 mt-0.5">{brandConfig.displayName} · {school.shortName}</p>
+          <p className="text-xs text-neutral-text/50 mt-0.5">{brandConfig.displayName}</p>
         </div>
 
         <div className="border border-primary/15 rounded-sm p-6">

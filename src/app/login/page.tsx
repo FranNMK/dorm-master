@@ -5,10 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
 
 function LoginForm() {
-  const school = getSchoolConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
   const from = searchParams.get("from") ?? "/dashboard";
@@ -64,7 +62,7 @@ function LoginForm() {
             {brandConfig.displayName}
           </h1>
           <p className="text-xs text-neutral-text/50 mt-0.5 text-center">
-            {school.schoolName}
+            {brandConfig.tagline}
           </p>
         </div>
 
@@ -131,7 +129,7 @@ function LoginForm() {
         </div>
 
         <p className="text-center text-xs text-neutral-text/30 mt-6">
-          &copy; {new Date().getFullYear()} {school.schoolName} · {brandConfig.poweredBy}
+          &copy; {new Date().getFullYear()} {brandConfig.displayName} · {brandConfig.poweredBy}
         </p>
       </div>
     </div>

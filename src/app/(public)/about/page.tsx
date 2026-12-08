@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
-
-const school = getSchoolConfig();
 
 export const metadata: Metadata = {
   title: "About",
-  description: `About ${brandConfig.displayName} and its pilot school, ${school.schoolName}.`,
+  description: `About ${brandConfig.displayName} — ${brandConfig.tagline}.`,
 };
 
 export default function AboutPage() {
@@ -18,24 +15,22 @@ export default function AboutPage() {
       </h1>
       <div className="w-12 h-1 bg-accent mb-8" />
 
-      {/* Pilot school section */}
+      {/* Pilot origin section */}
       <section className="mb-10">
         <h2 className="text-base font-semibold text-primary mb-3">
-          Pilot School: {school.schoolName}
+          Origins &amp; Pilot Deployment
         </h2>
         <p className="text-neutral-text/75 text-sm leading-relaxed mb-3">
-          {school.schoolName} is a boarding secondary school located in{" "}
-          {school.location} and serves as the pilot school for{" "}
-          {brandConfig.displayName}. The school is committed to academic
-          excellence, discipline, and the holistic development of its students,
-          running both the 8-4-4 curriculum (Forms 3–4) and the Competency Based
-          Curriculum (CBC) track (Grades 10–12).
+          {brandConfig.displayName} was originally built for{" "}
+          <strong>Kigumo Bendera Senior School</strong> in Murang&apos;a County,
+          Kenya, to replace a legacy Microsoft Access dormitory database. The
+          school runs both the 8-4-4 curriculum (Forms 3–4) and the Competency
+          Based Curriculum (CBC) track (Grades 10–12).
         </p>
         <p className="text-neutral-text/75 text-sm leading-relaxed">
-          As a full boarding institution, the school maintains several
-          dormitories each managed by a dedicated Dorm Master. Student welfare,
-          safe accommodation, and orderly dorm operations are central to the
-          school&apos;s ethos.
+          Each school portal is isolated by tenant so administrators and Dorm
+          Masters manage their own students, dormitories, beds, and reports
+          with strict data boundaries.
         </p>
       </section>
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Carousel, { type CarouselSlide } from "@/components/Carousel";
 import { brandConfig } from "@/config/brand";
-import { getSchoolConfig } from "@/config/school";
 
 // Local school images — statically imported so Next.js optimises them
 import img1 from "./img/img1.jpg";
@@ -10,39 +9,37 @@ import img3 from "./img/img3.png";
 import img4 from "./img/img4.webp";
 import img5 from "./img/img5.jpeg";
 
-const school = getSchoolConfig();
-
 export const metadata: Metadata = {
   title: {
-    absolute: `${brandConfig.displayName} — ${school.schoolName}`,
+    absolute: `${brandConfig.displayName} — ${brandConfig.tagline}`,
   },
-  description: `${brandConfig.displayName} boarding dorm management system — pilot deployment at ${school.schoolName}, Kenya.`,
+  description: `${brandConfig.displayName} — ${brandConfig.tagline}.`,
 };
 
 const SLIDES: CarouselSlide[] = [
   {
     src: img1,
-    alt: `${school.schoolName} campus — school grounds and buildings`,
-    caption: `Welcome to ${school.schoolName}`,
+    alt: "School campus — grounds and buildings",
+    caption: `Welcome to ${brandConfig.displayName}`,
   },
   {
     src: img2,
-    alt: `School facilities at ${school.schoolName}`,
-    caption: "Our Campus",
+    alt: "Boarding school facilities",
+    caption: "Organised Boarding Operations",
   },
   {
     src: img3,
-    alt: `Students at ${school.schoolName}`,
-    caption: `Student Life at ${school.shortName}`,
+    alt: "Students on campus",
+    caption: "Student Accommodation & Welfare",
   },
   {
     src: img4,
-    alt: `Dormitory facilities at ${school.schoolName}`,
+    alt: "Dormitory facilities",
     caption: "Comfortable Boarding Facilities",
   },
   {
     src: img5,
-    alt: `${school.schoolName} — academic excellence and discipline`,
+    alt: "Academic excellence and discipline",
     caption: "Building Tomorrow's Leaders",
   },
 ];
@@ -58,12 +55,13 @@ export default function HomePage() {
       {/* ── Welcome section ───────────────────────────────────────── */}
       <section className="max-w-4xl mx-auto px-4 py-12 text-center">
         <h1 className="text-2xl md:text-3xl font-bold text-primary mb-4">
-          {brandConfig.displayName} at {school.schoolName}
+          {brandConfig.displayName}
         </h1>
         <p className="text-neutral-text/70 text-base leading-relaxed max-w-2xl mx-auto">
           {brandConfig.displayName} is a web-based boarding and dormitory
-          management system piloted at {school.schoolName} in Kenya to keep
-          boarding facilities organised, transparent, and auditable.
+          management system designed for schools to keep boarding facilities,
+          bed allocations, and student accommodation organised, transparent, and
+          auditable.
         </p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
           <a
