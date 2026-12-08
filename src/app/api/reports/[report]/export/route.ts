@@ -10,7 +10,7 @@ import ExcelJS from "exceljs";
 import { tenantDb, TenantDbClient } from "@/lib/db";
 import { requireTenantContext } from "@/lib/auth";
 import { getCurrentSchool } from "@/lib/school";
-import { brandConfig } from "@/config/brand";
+// import { brandConfig } from "@/config/brand";
 import {
   applyExcelReportHeader,
   applyExcelReportFooter,
