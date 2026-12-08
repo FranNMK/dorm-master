@@ -16,7 +16,7 @@ import {
   applyExcelReportFooter,
 } from "@/lib/report-frame";
 import { UserRole } from "@prisma/client";
-import { brandConfig } from "@/config/brand";
+// import { brandConfig } from "@/config/brand";
 import { getSchoolConfig } from "@/config/school";
 
 interface Params { params: { report: string } }
