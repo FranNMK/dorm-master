@@ -68,8 +68,17 @@ Managing boarding facilities with a standalone desktop MS Access file creates si
 The application is a **Next.js 14 App Router monolith**:
 
 - **UI Layer:** Public pages under `src/app/(public)/`, authentication pages (`/login`, `/forgot-password`, `/reset-password`), and staff dashboard pages under `src/app/dashboard/`.
-- **API Layer:** REST-style Route Handlers under `src/app/api/*` communicating directly with TiDB Serverless via the Prisma singleton in `src/lib/db.ts`.
+- **API Layer:** REST-style Route Handlers under `src/app/api/*` communicating directly with TiDB Serverless via the tenant-scoped Prisma client (`tenantDb(schoolId)` in `src/lib/db.ts`).
 - **Edge/Request Guard:** `src/middleware.ts` verifies the `kbss_session` cookie on `/dashboard/*` and `/api/*` (excluding `/api/auth/*` and static assets), redirecting unauthenticated page requests to `/login` and returning `401` JSON for unauthenticated API calls.
+
+---
+
+## Multi-School Architecture
+
+The architecture supports multiple schools in a single shared database using a `School` tenant root, `schoolId` on all tenant tables, composite natural keys, and `tenantDb(schoolId)` isolation (see [docs/MULTI_TENANCY.md](docs/MULTI_TENANCY.md)).
+
+- **Pilot School Status:** Only the pilot school (**Kigumo Bendera Senior School**) is real; any other schools in `prisma/seed.ts` are strictly fictional demo fixtures.
+- **Data-Protection Requirement:** Onboarding a real second school requires completing data-protection steps first (`TODO(frank)` — tenant data-processing agreement, backup/restore isolation, and access-control review).
 
 ---
 

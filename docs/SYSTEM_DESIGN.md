@@ -27,11 +27,20 @@ This document explains the architectural, database, authentication, algorithmic,
 - **Where:** `src/lib/session.ts`, `src/lib/auth.ts`, `src/middleware.ts`, `src/app/api/auth/*`, `src/app/(login|forgot-password|reset-password)/page.tsx`.
 - **How:** Passwords are hashed with `bcryptjs` (cost 12). Login (`POST /api/auth/login`) issues a signed HS256 JWT stored in an `httpOnly`, `sameSite=lax` cookie (`kbss_session`, 8-hour TTL) using `jose`. Password resets use 32-byte random hex tokens (`resetToken`, 1-hour `resetExpiry`) emailed via Resend.
 
+### ADR-05: Shared-Database Multi-Tenancy (`schoolId` + `tenantDb(schoolId)`)
+
+- **Why:** Dorm-Master is designed to support multiple schools while keeping operational overhead and free-tier database costs low (one TiDB/MySQL database and one schema).
+- **What:** Every tenant table includes `schoolId` (nullable only on `Users` for a future super-admin role). Natural keys (`Student`, `Dorm`, `Bed`) and unique constraints are composite with `schoolId`, and all foreign keys between tenant tables are composite so cross-school relations are impossible at the database level.
+- **Where:** `prisma/schema.prisma`, `src/lib/db.ts` (`unsafeDb`, `tenantDb(schoolId)`), `src/lib/session.ts` (`schoolId` JWT claim), `src/lib/auth.ts` (`getTenantContext`, `requireTenantContext`), `.eslintrc.json` (`no-restricted-imports`), `src/lib/school.ts` (`getCurrentSchool`).
+- **How:** Application routes and server components derive `schoolId` exclusively from the authenticated session via `requireTenantContext()` / `getTenantContext()` and query through `tenantDb(ctx.schoolId)`, which injects `where.schoolId`, enforces `data.schoolId`, strips client-supplied `schoolId` on updates, and disables raw SQL. ESLint blocks `unsafeDb` outside the three pre-session auth routes (`login`, `reset-request`, `reset-confirm`). See [docs/MULTI_TENANCY.md](./MULTI_TENANCY.md).
+
 ---
 
 ## 2. Data Model Summary
 
-Defined in `prisma/schema.prisma` (13 models, 7 enums):
+Defined in `prisma/schema.prisma` (14 models, 8 enums):
+
+- **`School`**: Tenant root (`id`, `name`, unique `slug`, unique `code`, nullable `motto`/`address`/`phone`/`email`, `status` active/suspended).
 
 - **`AcademicYear`**: Shared reference table (`isCurrent` flag) scoping students, bed assignments, secretaries, prefects, and cleaning assignments.
 - **`Student`**: Core student record (`stAdmNo` PK, `cClass`, `stream`, optional `assessmentNo` for CBC, `status` active/archived, `requiresSingleBed`, Admin-only `specialNeedNote`). Bed assignment is never duplicated on `Student`.
@@ -44,6 +53,12 @@ Defined in `prisma/schema.prisma` (13 models, 7 enums):
 
 ```mermaid
 erDiagram
+    School ||--o{ AcademicYear : owns
+    School ||--o{ Student : owns
+    School ||--o{ Dorm : owns
+    School ||--o{ AuditLog : owns
+    School ||--o{ User : employs
+
     AcademicYear ||--o{ Student : scopes
     AcademicYear ||--o{ BedsAssignment : scopes
     AcademicYear ||--o{ DormSecretary : scopes
@@ -69,12 +84,14 @@ erDiagram
 
     User {
         int id PK
+        int schoolId FK
         string email UK
         string role
         json dormScope
     }
     AuditLog {
         int id PK
+        int schoolId FK
         string userId
         string action
         string targetTable
