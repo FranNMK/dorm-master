@@ -15,7 +15,8 @@ import { Resend } from "resend";
 import { logger } from "@/lib/logger";
 import { brandConfig } from "@/config/brand";
 
-const FROM = process.env.RESEND_FROM ?? "noreply@kbssschool.ac.ke";
+const rawFrom = process.env.RESEND_FROM ?? brandConfig.noreplyEmail;
+const FROM = rawFrom.includes("<") ? rawFrom : `${brandConfig.displayName} <${rawFrom}>`;
 const APP_BASE_URL = process.env.APP_BASE_URL ?? "http://localhost:3000";
 
 export async function POST(request: NextRequest) {
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
     const schoolLabel = user.school?.name ?? brandConfig.name;
 
     // Send email via Resend — instantiated lazily so build-time env is not required
+    const school = getSchoolConfig();
     const resend = new Resend(process.env.RESEND_API_KEY);
     await resend.emails.send({
       from: FROM,

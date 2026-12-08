@@ -1,3 +1,5 @@
+> **Historical document:** This file describes the original Auth0-based plan; see [`docs/SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current auth design.
+
 # Bed Allocation Revised — Implementation Plan
 
 **Source of truth:** `docs/kigumo-bendera-dorm-srs.md` (§4.4, to be updated)

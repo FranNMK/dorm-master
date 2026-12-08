@@ -81,7 +81,7 @@ function jsonReq(url: string, method: string, body?: unknown): NextRequest {
 
 const ADMIN_SESSION = {
   userId: 1,
-  email: "demo-admin@kbss-demo.local",
+  email: "demo-admin@dorm-master-demo.local",
   name: "Demo Admin",
   role: UserRole.admin,
   schoolId: 1,
@@ -89,7 +89,7 @@ const ADMIN_SESSION = {
 
 const DORM_MASTER_SESSION = {
   userId: 2,
-  email: "demo-dormmaster@kbss-demo.local",
+  email: "demo-dormmaster@dorm-master-demo.local",
   name: "Demo Dorm Master",
   role: UserRole.dorm_master,
   schoolId: 1,

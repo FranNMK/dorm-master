@@ -9,12 +9,13 @@
 
 import ExcelJS from "exceljs";
 import path from "path";
+import { brandConfig } from "../src/config/brand";
 
 const OUT_DIR = path.join(process.cwd(), "public", "templates");
 
 async function make844Template() {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "KBSS Dorm System";
+  wb.creator = brandConfig.displayName;
   const ws = wb.addWorksheet("Students");
 
   // Header row
@@ -63,7 +64,7 @@ async function make844Template() {
 
 async function makeCBCTemplate() {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "KBSS Dorm System";
+  wb.creator = brandConfig.displayName;
   const ws = wb.addWorksheet("Students");
 
   ws.columns = [

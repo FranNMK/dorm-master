@@ -4,9 +4,11 @@ import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import logo from "@/app/(public)/img/Logo.jpeg";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
 
 function ResetForm() {
+  const school = getSchoolConfig();
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token") ?? "";
@@ -54,9 +56,9 @@ function ResetForm() {
     <div className="min-h-screen bg-neutral flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <Image src={logo} alt="School crest" width={56} height={56} className="rounded-full mb-3" />
+          <Image src={brandConfig.logos.mark} alt={`${brandConfig.displayName} mark`} width={56} height={56} className="mb-3" />
           <h1 className="text-xl font-bold text-primary">Set New Password</h1>
-          <p className="text-xs text-neutral-text/50 mt-0.5">Kigumo Bendera Dorm System</p>
+          <p className="text-xs text-neutral-text/50 mt-0.5">{brandConfig.displayName} · {school.shortName}</p>
         </div>
 
         <div className="border border-primary/15 rounded-sm p-6">

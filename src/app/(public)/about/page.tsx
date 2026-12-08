@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { brandConfig } from "@/config/brand";
+import { getSchoolConfig } from "@/config/school";
+
+const school = getSchoolConfig();
 
 export const metadata: Metadata = {
-  title: "About — Kigumo Bendera Dorms",
-  description:
-    "About the Kigumo Bendera Senior School dorm management system and the school.",
+  title: "About",
+  description: `About ${brandConfig.displayName} and its pilot school, ${school.schoolName}.`,
 };
 
 export default function AboutPage() {
@@ -11,21 +14,22 @@ export default function AboutPage() {
     <div className="max-w-3xl mx-auto px-4 py-12">
       {/* Page heading */}
       <h1 className="text-2xl md:text-3xl font-bold text-primary mb-2">
-        About Kigumo Bendera Senior School
+        About {brandConfig.displayName}
       </h1>
       <div className="w-12 h-1 bg-accent mb-8" />
 
-      {/* School section */}
+      {/* Pilot school section */}
       <section className="mb-10">
         <h2 className="text-base font-semibold text-primary mb-3">
-          The School
+          Pilot School: {school.schoolName}
         </h2>
         <p className="text-neutral-text/75 text-sm leading-relaxed mb-3">
-          Kigumo Bendera Senior School is a boarding secondary school located
-          in Kenya. The school is committed to academic excellence, discipline,
-          and the holistic development of its students. It runs both the 8-4-4
-          curriculum (Forms 3–4) and the Competency Based Curriculum (CBC)
-          track (Grades 10–12).
+          {school.schoolName} is a boarding secondary school located in{" "}
+          {school.location} and serves as the pilot school for{" "}
+          {brandConfig.displayName}. The school is committed to academic
+          excellence, discipline, and the holistic development of its students,
+          running both the 8-4-4 curriculum (Forms 3–4) and the Competency Based
+          Curriculum (CBC) track (Grades 10–12).
         </p>
         <p className="text-neutral-text/75 text-sm leading-relaxed">
           As a full boarding institution, the school maintains several
@@ -41,11 +45,12 @@ export default function AboutPage() {
           About This System
         </h2>
         <p className="text-neutral-text/75 text-sm leading-relaxed mb-3">
-          This web application replaces the school&apos;s legacy Microsoft
-          Access dorm management database. It provides the same core
-          functionality — student records, bed allocation, dorm secretaries,
-          cleaners, reports, and class promotions — but runs in a browser with
-          proper data integrity, audit logging, and role-based access control.
+          {brandConfig.displayName} began as Kigumo Bendera Dorms to replace the
+          pilot school&apos;s legacy Microsoft Access dorm management database.
+          It provides the core boarding workflows — student records, bed
+          allocation, dorm secretaries, prefects, cleaning duties, reports, and
+          class promotions — in a browser with proper data integrity, audit
+          logging, and role-based access control.
         </p>
         <p className="text-neutral-text/75 text-sm leading-relaxed">
           It is built on a modern free-tier stack (Next.js, TiDB Serverless,

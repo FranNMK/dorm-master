@@ -53,7 +53,7 @@ describe("requireRole()", () => {
 
     it("returns 403 when unassigned user calls any protected endpoint", async () => {
       mockGetSession.mockResolvedValue({
-        userId: 2, email: "u@kbss.ac.ke", name: "U", role: UserRole.unassigned,
+        userId: 2, email: "u@dorm-master-demo.local", name: "U", role: UserRole.unassigned,
       });
       const result = await requireRole([UserRole.admin, UserRole.dorm_master]);
       expect(result!.status).toBe(403);

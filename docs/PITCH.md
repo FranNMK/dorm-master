@@ -1,4 +1,4 @@
-# 2-Minute Capstone Pitch Outline — Kigumo Bendera Dorms
+# 2-Minute Capstone Pitch Outline — Dorm Master
 
 > Target length: ~2 minutes (approx. 260–300 spoken words).
 > Fill in the `<!-- TODO(frank): ... -->` items before recording.
@@ -12,7 +12,7 @@
 
 ## 0:25 – 1:15 | The Solution & Live Demo Walkthrough
 
-- Built **Kigumo Bendera Dorms**, a Next.js 14 + TypeScript + Prisma + TiDB Serverless web application deployed on Vercel (`fra1`).
+- Built **Dorm Master** (`dorm-master`, piloted at Kigumo Bendera Senior School), a Next.js 14 + TypeScript + Prisma + TiDB Serverless web application deployed on Vercel (`fra1`).
 - **Demo steps (use disposable demo DB with `DEMO-*` records only):**
   1. Show role-based login (`/login`) and Analytics Dashboard (`/dashboard`).
      <!-- TODO(frank): insert live demo URL and exact screen-recording clip notes -->
