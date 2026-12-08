@@ -1,3 +1,36 @@
 {
-  "extends": ["next/core-web-vitals", "next/typescript"]
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "overrides": [
+    {
+      "files": [
+        "src/app/api/**/*.{ts,tsx}",
+        "src/app/dashboard/**/*.{ts,tsx}",
+        "src/components/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/lib/db",
+                "importNames": ["unsafeDb"],
+                "message": "Do not import unsafeDb in application routes, dashboard pages, or components. Use tenantDb(schoolId) instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/app/api/auth/login/route.ts",
+        "src/app/api/auth/reset-request/route.ts",
+        "src/app/api/auth/reset-confirm/route.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
 }

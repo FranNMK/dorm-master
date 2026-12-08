@@ -9,7 +9,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import { unsafeDb } from "@/lib/db";
 import { createSessionCookie, setSessionCookie } from "@/lib/session";
 import { UserRole } from "@prisma/client";
 import { logger } from "@/lib/logger";
@@ -28,8 +28,9 @@ export async function POST(request: NextRequest) {
 
   const normalizedEmail = email.trim().toLowerCase();
 
-  const user = await prisma.user.findUnique({
+  const user = await unsafeDb.user.findUnique({
     where: { email: normalizedEmail },
+    include: { school: { select: { status: true } } },
   });
 
   // Always run bcrypt compare to prevent timing attacks
@@ -52,11 +53,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (user.schoolId == null) {
+    logger.warn("login_missing_school", { email: normalizedEmail, ip });
+    return NextResponse.json(
+      { error: "Your account is not assigned to a school. Contact the administrator." },
+      { status: 403 }
+    );
+  }
+
+  if (user.school?.status === "suspended") {
+    logger.warn("login_school_suspended", { email: normalizedEmail, schoolId: user.schoolId, ip });
+    return NextResponse.json(
+      { error: "Your school account is currently suspended. Contact support." },
+      { status: 403 }
+    );
+  }
+
   const token = await createSessionCookie({
     userId: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
+    schoolId: user.schoolId,
   });
 
   logger.info("login_success", { email: normalizedEmail, role: user.role, ip });

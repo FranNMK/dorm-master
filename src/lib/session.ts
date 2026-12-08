@@ -5,7 +5,7 @@
  * - Signed with SESSION_SECRET (HS256) — tamper-proof
  * - 8-hour expiry by default; renewed on each request
  *
- * Session payload: { userId, email, name, role }
+ * Session payload: { userId, email, name, role, schoolId }
  */
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
@@ -30,6 +30,7 @@ export interface SessionPayload {
   email: string;
   name: string;
   role: UserRole;
+  schoolId: number | null;
 }
 
 // ── Create a signed session cookie ────────────────────────────────────────
