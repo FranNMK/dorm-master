@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession, clearSessionCookie } from "./lib/session";
-import { getSchoolForceLogoutAt } from "./lib/auth";
+import { getSession } from "./lib/session";
 
 /**
  * Route protection middleware — no Auth0.
@@ -52,31 +51,8 @@ export async function middleware(request: NextRequest) {
     if (isDashboard && session.role === "super_admin") {
       return NextResponse.redirect(new URL("/super-admin", request.url));
     }
-
-    // Check forceLogoutAt for school-scoped sessions
-    if (session.schoolId != null) {
-      const forceLogoutAt = await getSchoolForceLogoutAt(session.schoolId);
-      if (forceLogoutAt != null) {
-        // JWT iat is in seconds, forceLogoutAt is a Date
-        const issuedAt = session.iat ? session.iat * 1000 : 0;
-        if (issuedAt < forceLogoutAt.getTime()) {
-          if (isApiRoute) {
-            const res = NextResponse.json(
-              { error: "Session invalidated. Please log in again." },
-              { status: 401 }
-            );
-            clearSessionCookie(res);
-            return res;
-          } else {
-            const res = NextResponse.redirect(
-              new URL("/login?reason=session_invalidated", request.url)
-            );
-            clearSessionCookie(res);
-            return res;
-          }
-        }
-      }
-    }
+    // forceLogoutAt enforcement runs inside requireTenantContext (Node.js runtime)
+    // and cannot be checked here (Edge Runtime has no PrismaClient access).
   }
 
   // Protect /super-admin pages — requires super_admin role

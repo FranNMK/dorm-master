@@ -134,6 +134,16 @@ export async function getTenantContext(
     return null;
   }
 
+  // Check forceLogoutAt — if the school was force-logged-out after this session
+  // was issued, treat the session as invalid (runs in Node.js, not Edge Runtime).
+  const forceLogoutAt = await getSchoolForceLogoutAt(session.schoolId);
+  if (forceLogoutAt != null) {
+    const issuedAt = session.iat ? session.iat * 1000 : 0;
+    if (issuedAt < forceLogoutAt.getTime()) {
+      return null; // caller (requireTenantContext / layout) will redirect to /login
+    }
+  }
+
   let dormScope: string[] | null = null;
   if (session.role === UserRole.dorm_master) {
     const db = tenantDb(session.schoolId);
