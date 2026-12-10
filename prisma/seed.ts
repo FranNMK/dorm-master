@@ -138,6 +138,16 @@ async function main() {
         cubeIds.push(cube.cubeId);
       }
 
+      const bedRows: Array<{
+        schoolId: number;
+        bedNo: string;
+        dormCode: string;
+        cubeId: number;
+        bedCategory: BedCategory;
+        bedStatus: BedStatus;
+        isOccupied: boolean;
+      }> = [];
+
       for (let i = 1; i <= 20; i++) {
         const bedNo = `${dorm.prefix}-${String(i).padStart(3, "0")}`;
         const cubeId = i <= 10 ? cubeIds[0] : cubeIds[1];
@@ -148,24 +158,26 @@ async function main() {
             ? BedCategory.lower_odd
             : BedCategory.upper_even;
 
-        await prisma.bed.upsert({
-          where: { schoolId_bedNo: { schoolId: school.id, bedNo } },
-          update: { dormCode: dorm.dormCode, cubeId, bedCategory },
-          create: {
-            schoolId: school.id,
-            bedNo,
-            dormCode: dorm.dormCode,
-            cubeId,
-            bedCategory,
-            bedStatus: BedStatus.ok,
-            isOccupied: false,
-          },
+        bedRows.push({
+          schoolId: school.id,
+          bedNo,
+          dormCode: dorm.dormCode,
+          cubeId,
+          bedCategory,
+          bedStatus: BedStatus.ok,
+          isOccupied: false,
         });
       }
+
+      await prisma.bed.createMany({
+        data: bedRows,
+        skipDuplicates: true,
+      });
     }
 
     // 3. 20 fictional students per school with deliberately overlapping stAdmNo (DEMO-0001..DEMO-0020)
-    for (let i = 1; i <= 20; i++) {
+    const studentRows = Array.from({ length: 20 }, (_, idx) => {
+      const i = idx + 1;
       const classCfg = CLASS_STREAMS[(i - 1) % CLASS_STREAMS.length];
       const stream = classCfg.streams[Math.floor((i - 1) / CLASS_STREAMS.length) % classCfg.streams.length];
       const stAdmNo = `DEMO-${String(i).padStart(4, "0")}`;
@@ -177,30 +189,23 @@ async function main() {
         : null;
       const requiresSingleBed = i === 5 || i === 15;
 
-      await prisma.student.upsert({
-        where: { schoolId_stAdmNo: { schoolId: school.id, stAdmNo } },
-        update: {
-          stName,
-          cClass: classCfg.cClass,
-          stream,
-          assessmentNo,
-          yearId: academicYear.yearId,
-          requiresSingleBed,
-          specialNeedNote: requiresSingleBed ? "Demo note: single bed required" : null,
-        },
-        create: {
-          schoolId: school.id,
-          stAdmNo,
-          stName,
-          cClass: classCfg.cClass,
-          stream,
-          assessmentNo,
-          yearId: academicYear.yearId,
-          requiresSingleBed,
-          specialNeedNote: requiresSingleBed ? "Demo note: single bed required" : null,
-        },
-      });
-    }
+      return {
+        schoolId: school.id,
+        stAdmNo,
+        stName,
+        cClass: classCfg.cClass,
+        stream,
+        assessmentNo,
+        yearId: academicYear.yearId,
+        requiresSingleBed,
+        specialNeedNote: requiresSingleBed ? "Demo note: single bed required" : null,
+      };
+    });
+
+    await prisma.student.createMany({
+      data: studentRows,
+      skipDuplicates: true,
+    });
 
     // 4. Demo staff accounts for this school
     await prisma.user.upsert({
