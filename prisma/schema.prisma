@@ -33,6 +33,7 @@ enum UserRole {
   admin
   dorm_master
   unassigned
+  super_admin
 }
 
 enum SecretaryRole {
@@ -63,17 +64,20 @@ enum BedCategory {
 // ─────────────────────────────────────────────
 
 model School {
-  id        Int          @id @default(autoincrement())
-  name      String       @db.VarChar(150)
-  slug      String       @unique @db.VarChar(100)
-  code      String       @unique @db.VarChar(20)
-  motto     String?      @db.VarChar(255)
-  address   String?      @db.VarChar(255)
-  phone     String?      @db.VarChar(50)
-  email     String?      @db.VarChar(255)
-  status    SchoolStatus @default(active)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id             Int          @id @default(autoincrement())
+  name           String       @db.VarChar(150)
+  slug           String       @unique @db.VarChar(100)
+  code           String       @unique @db.VarChar(20)
+  motto          String?      @db.VarChar(255)
+  address        String?      @db.VarChar(255)
+  phone          String?      @db.VarChar(50)
+  email          String?      @db.VarChar(255)
+  status         SchoolStatus @default(active)
+  enabledModules Json?
+  studentQuota   Int          @default(150)
+  forceLogoutAt  DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   academicYears      AcademicYear[]
   students           Student[]
@@ -88,6 +92,8 @@ model School {
   cleanerAssignments CleanerAssignment[]
   auditLogs          AuditLog[]
   users              User[]
+  subscriptions      Subscription[]
+  couponRedemptions  CouponRedemption[]
 
   @@map("Schools")
 }
@@ -449,4 +455,81 @@ model User {
 
   @@index([schoolId])
   @@map("Users")
+}
+
+// ─────────────────────────────────────────────
+// Subscription  (tenant-scoped)
+// ─────────────────────────────────────────────
+
+/// Per-school, per-module subscription record.
+/// moduleKey: "dorm_management" | "duty_roster"
+/// tierKey:   "sprout" | "growth" | "academy" | "campus" | "enterprise"
+/// status:    "active" | "expired" | "cancelled" | "trial"
+model Subscription {
+  id           Int       @id @default(autoincrement())
+  schoolId     Int
+  moduleKey    String    @db.VarChar(50)
+  tierKey      String    @db.VarChar(50)
+  status       String    @db.VarChar(20)
+  startsAt     DateTime
+  expiresAt    DateTime?
+  intasendRef  String?   @db.VarChar(100)
+  createdAt    DateTime  @default(now())
+
+  school       School    @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId, moduleKey])
+  @@index([schoolId, status])
+  @@map("Subscriptions")
+}
+
+// ─────────────────────────────────────────────
+// Coupon  (global — super_admin managed)
+// ─────────────────────────────────────────────
+
+/// Global coupon record — NOT tenant-scoped.
+/// type:      "percent_off" | "fixed_off" | "free_trial"
+/// value:     percent, KES amount, or days depending on type
+/// moduleKey: null = applies to any module
+model Coupon {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique @db.VarChar(50)
+  type           String    @db.VarChar(20)
+  value          Decimal   @db.Decimal(10, 2)
+  description    String?   @db.VarChar(255)
+  expiresAt      DateTime?
+  maxRedemptions Int?
+  usedCount      Int       @default(0)
+  moduleKey      String?   @db.VarChar(50)
+  createdAt      DateTime  @default(now())
+  createdBy      Int
+  isActive       Boolean   @default(true)
+
+  redemptions    CouponRedemption[]
+
+  @@index([code])
+  @@index([isActive])
+  @@map("Coupons")
+}
+
+// ─────────────────────────────────────────────
+// CouponRedemption  (global — NOT tenant-scoped)
+// ─────────────────────────────────────────────
+
+/// Records each coupon use — unique per (couponId, schoolId, moduleKey).
+model CouponRedemption {
+  id             Int      @id @default(autoincrement())
+  couponId       Int
+  schoolId       Int
+  moduleKey      String   @db.VarChar(50)
+  discountAmount Decimal  @db.Decimal(10, 2)
+  redeemedAt     DateTime @default(now())
+
+  coupon         Coupon   @relation(fields: [couponId], references: [id])
+  school         School   @relation(fields: [schoolId], references: [id])
+
+  @@unique([couponId, schoolId, moduleKey])
+  @@index([schoolId])
+  @@index([couponId])
+  @@map("CouponRedemptions")
 }

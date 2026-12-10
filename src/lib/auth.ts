@@ -3,9 +3,9 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
-import { getSession } from "./session";
+import { getSession, SessionPayload } from "./session";
 import { checkDormScope } from "./utils";
-import { tenantDb } from "./db";
+import { tenantDb, unsafeDb } from "./db";
 
 export { checkDormScope };
 export type { UserRole };
@@ -196,4 +196,52 @@ export async function requireTenantContext(
   return { ctx };
 }
 
+/**
+ * Guard for super-admin API route handlers.
+ * Returns `{ session }` on success or `{ error: NextResponse }` on failure.
+ */
+export async function requireSuperAdmin(
+  req?: NextRequest
+): Promise<{ session: SessionPayload; error?: never } | { session?: never; error: NextResponse }> {
+  const session = await getSession(req);
+  if (!session) {
+    return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  if (session.role !== UserRole.super_admin) {
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { session };
+}
+
 export { checkDormScope as checkDormScopeHelper };
+
+// ── forceLogoutAt TTL cache ───────────────────────────────────────────────
+
+const forceLogoutCache = new Map<number, { value: Date | null; cachedAt: number }>();
+const FORCE_LOGOUT_TTL_MS = 60 * 1000; // 60 seconds
+
+/**
+ * Returns the `forceLogoutAt` timestamp for a school, with a 60-second TTL cache.
+ */
+export async function getSchoolForceLogoutAt(schoolId: number): Promise<Date | null> {
+  const now = Date.now();
+  const cached = forceLogoutCache.get(schoolId);
+  if (cached && now - cached.cachedAt < FORCE_LOGOUT_TTL_MS) {
+    return cached.value;
+  }
+  const school = await unsafeDb.school.findUnique({
+    where: { id: schoolId },
+    select: { forceLogoutAt: true },
+  });
+  const value = school?.forceLogoutAt ?? null;
+  forceLogoutCache.set(schoolId, { value, cachedAt: now });
+  return value;
+}
+
+/**
+ * Evict the cached forceLogoutAt for a school so the next request picks up
+ * the new timestamp immediately (called by the force-logout API route).
+ */
+export function clearForceLogoutCache(schoolId: number): void {
+  forceLogoutCache.delete(schoolId);
+}

@@ -31,6 +31,7 @@ export interface SessionPayload {
   name: string;
   role: UserRole;
   schoolId: number | null;
+  iat?: number;
 }
 
 // ── Create a signed session cookie ────────────────────────────────────────

@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (user.schoolId == null) {
+  if (user.schoolId == null && user.role !== UserRole.super_admin) {
     logger.warn("login_missing_school", { email: normalizedEmail, ip });
     return NextResponse.json(
       { error: "Your account is not assigned to a school. Contact the administrator." },

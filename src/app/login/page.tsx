@@ -36,8 +36,12 @@ function LoginForm() {
         return;
       }
 
-      // Redirect to dashboard (or wherever they came from)
-      router.replace(from.startsWith("/") ? from : "/dashboard");
+      // Redirect based on role: super_admin → /super-admin, others → from or /dashboard
+      const destination =
+        data.role === "super_admin"
+          ? "/super-admin"
+          : from.startsWith("/") ? from : "/dashboard";
+      router.replace(destination);
       router.refresh();
     } catch {
       setError("Network error — please try again");

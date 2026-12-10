@@ -45,11 +45,12 @@ describe("mapRawRole() — Auth0 role claim → UserRole enum", () => {
   });
 
   // ── Enum values match what Prisma schema defines ───────────────────────────
-  it("UserRole enum has exactly the 3 expected values", () => {
+  it("UserRole enum has exactly the 4 expected values", () => {
     const values = Object.values(UserRole);
     expect(values).toContain("admin");
     expect(values).toContain("dorm_master");
     expect(values).toContain("unassigned");
-    expect(values).toHaveLength(3);
+    expect(values).toContain("super_admin");
+    expect(values).toHaveLength(4);
   });
 });

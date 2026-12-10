@@ -36,6 +36,7 @@ export const TENANT_MODELS = new Set<string>([
   "CleanerAssignment",
   "AuditLog",
   "User",
+  "Subscription",
 ]);
 
 const RAW_QUERY_METHODS = new Set<string | symbol>([
