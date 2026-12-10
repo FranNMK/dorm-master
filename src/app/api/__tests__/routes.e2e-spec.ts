@@ -51,6 +51,9 @@ const mockPrisma = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
   },
+  school: {
+    findUnique: jest.fn().mockResolvedValue(null), // no forceLogoutAt by default
+  },
   $transaction: jest.fn(),
 };
 
