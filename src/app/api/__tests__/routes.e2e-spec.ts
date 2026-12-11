@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { UserRole, BedCategory, BedStatus } from "@prisma/client";
 
+// React.cache() is a server-only API not available in Jest — provide identity fallback
+jest.mock("react", () => ({
+  ...jest.requireActual("react"),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  cache: (fn: any) => fn,
+}));
+
 const mockGetSession = jest.fn();
 jest.mock("@/lib/session", () => ({
   getSession: () => mockGetSession(),

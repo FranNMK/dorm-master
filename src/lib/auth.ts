@@ -1,11 +1,7 @@
 /**
  * Server-side auth and tenant context helpers — custom session-based auth.
  */
-// React.cache() is only available in React server environments (not Jest/jsdom).
-// We fall back to a plain identity wrapper in non-server contexts.
-import { cache as _reactCache } from "react";
-const cache: typeof _reactCache =
-  typeof _reactCache === "function" ? _reactCache : (fn: unknown) => fn as typeof fn;
+import { cache } from "react";
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { getSession, SessionPayload } from "./session";
