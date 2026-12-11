@@ -47,7 +47,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     // If marking this year as current, clear the flag on all others first
     if (isCurrent === true) {
       await tx.academicYear.updateMany({
-        where: { isCurrent: true, NOT: { yearId } },
+        where: { isCurrent: true, yearId: { not: yearId } },
         data: { isCurrent: false },
       });
     }
