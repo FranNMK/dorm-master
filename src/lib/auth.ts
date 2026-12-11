@@ -1,6 +1,11 @@
 /**
  * Server-side auth and tenant context helpers — custom session-based auth.
  */
+// React.cache() is only available in React server environments (not Jest/jsdom).
+// We fall back to a plain identity wrapper in non-server contexts.
+import { cache as _reactCache } from "react";
+const cache: typeof _reactCache =
+  typeof _reactCache === "function" ? _reactCache : (fn: unknown) => fn as typeof fn;
 import { NextRequest, NextResponse } from "next/server";
 import { UserRole } from "@prisma/client";
 import { getSession, SessionPayload } from "./session";
@@ -225,33 +230,48 @@ export async function requireSuperAdmin(
 
 export { checkDormScope as checkDormScopeHelper };
 
-// ── forceLogoutAt TTL cache ───────────────────────────────────────────────
+// ── forceLogoutAt — per-request cache via React cache() ──────────────────
+//
+// React's cache() deduplicates calls within a single server request so we
+// never fire more than one School.findUnique per request, regardless of how
+// many route handlers call requireTenantContext in parallel.
+//
+// For the module-level invalidation used by the force-logout API route we
+// also keep a lightweight in-memory TTL map so subsequent requests within
+// 60 s skip the DB hit on a school that has never been force-logged-out.
 
-const forceLogoutCache = new Map<number, { value: Date | null; cachedAt: number }>();
-const FORCE_LOGOUT_TTL_MS = 60 * 1000; // 60 seconds
+const forceLogoutTtlCache = new Map<number, { value: Date | null; cachedAt: number }>();
+const FORCE_LOGOUT_TTL_MS = 60 * 1_000; // 60 seconds
 
-/**
- * Returns the `forceLogoutAt` timestamp for a school, with a 60-second TTL cache.
- */
-export async function getSchoolForceLogoutAt(schoolId: number): Promise<Date | null> {
+const _fetchForceLogoutAt = cache(async (schoolId: number): Promise<Date | null> => {
+  // Check the TTL map first (survives across requests for 60 s)
   const now = Date.now();
-  const cached = forceLogoutCache.get(schoolId);
-  if (cached && now - cached.cachedAt < FORCE_LOGOUT_TTL_MS) {
-    return cached.value;
+  const entry = forceLogoutTtlCache.get(schoolId);
+  if (entry && now - entry.cachedAt < FORCE_LOGOUT_TTL_MS) {
+    return entry.value;
   }
   const school = await unsafeDb.school.findUnique({
     where: { id: schoolId },
     select: { forceLogoutAt: true },
   });
   const value = school?.forceLogoutAt ?? null;
-  forceLogoutCache.set(schoolId, { value, cachedAt: now });
+  forceLogoutTtlCache.set(schoolId, { value, cachedAt: now });
   return value;
+});
+
+/**
+ * Returns the `forceLogoutAt` timestamp for a school.
+ * Deduped per-request (React cache) + 60-second TTL across requests.
+ */
+export async function getSchoolForceLogoutAt(schoolId: number): Promise<Date | null> {
+  return _fetchForceLogoutAt(schoolId);
 }
 
 /**
- * Evict the cached forceLogoutAt for a school so the next request picks up
- * the new timestamp immediately (called by the force-logout API route).
+ * Evicts the TTL cache entry for a school so force-logout takes effect
+ * on the very next request rather than waiting for the 60 s TTL.
  */
 export function clearForceLogoutCache(schoolId: number): void {
-  forceLogoutCache.delete(schoolId);
+  forceLogoutTtlCache.delete(schoolId);
 }
+
