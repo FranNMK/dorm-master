@@ -111,8 +111,42 @@ export default function AuditPage() {
         </div>
       )}
 
-      {/* Table */}
-      <div className="border border-primary/15 rounded-sm overflow-hidden">
+      {/* Mobile card list */}
+      <div className="md:hidden space-y-2">
+        {loading ? (
+          Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="border border-primary/10 rounded-sm p-3 animate-pulse space-y-2">
+              <div className="h-3 bg-primary/10 rounded-sm w-1/2" />
+              <div className="h-3 bg-primary/10 rounded-sm w-3/4" />
+              <div className="h-3 bg-primary/10 rounded-sm w-1/3" />
+            </div>
+          ))
+        ) : data.length === 0 ? (
+          <p className="text-sm text-neutral-text/40 text-center py-8">No audit entries found</p>
+        ) : (
+          data.map((entry) => (
+            <div key={entry.id} className="border border-primary/15 rounded-sm p-3">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-sm font-semibold text-primary truncate">
+                  {entry.school?.name ?? <span className="text-neutral-text/30">—</span>}
+                </span>
+                <span className="text-xs text-neutral-text/40 shrink-0">
+                  {formatDate(entry.timestamp)}
+                </span>
+              </div>
+              <p className="text-xs font-mono text-neutral-text/70 mb-1 break-all">{entry.action}</p>
+              <div className="flex items-center gap-3 text-xs text-neutral-text/50 flex-wrap">
+                {entry.targetTable && <span>{entry.targetTable}</span>}
+                {entry.rowCount != null && <span>{entry.rowCount} rows</span>}
+                <span className="truncate max-w-[200px]">{entry.userId}</span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
             <tr>

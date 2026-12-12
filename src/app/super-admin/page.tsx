@@ -127,25 +127,46 @@ export default function SuperAdminDashboardPage() {
               {stats.recentActivity.length === 0 ? (
                 <p className="text-sm text-neutral-text/40 text-center py-6">No activity yet</p>
               ) : (
-                <div className="space-y-2">
-                  {stats.recentActivity.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-start gap-3 text-sm border-b border-primary/5 pb-2"
-                    >
-                      <span className="text-xs text-neutral-text/40 w-32 shrink-0">
-                        {formatDate(entry.timestamp)}
-                      </span>
-                      <span className="text-xs font-semibold text-primary w-28 shrink-0 truncate">
-                        {entry.school?.name ?? "—"}
-                      </span>
-                      <span className="text-xs text-neutral-text/70">{entry.action}</span>
-                      <span className="text-xs text-neutral-text/40 ml-auto truncate max-w-[140px]">
-                        {entry.userId}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  {/* Mobile cards */}
+                  <div className="space-y-2 md:hidden">
+                    {stats.recentActivity.map((entry) => (
+                      <div key={entry.id} className="border border-primary/10 rounded-sm p-3">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-semibold text-primary truncate">
+                            {entry.school?.name ?? "—"}
+                          </span>
+                          <span className="text-xs text-neutral-text/40 shrink-0">
+                            {formatDate(entry.timestamp)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-text/70 mb-1">{entry.action}</p>
+                        <p className="text-xs text-neutral-text/40 truncate">{entry.userId}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop rows */}
+                  <div className="hidden md:block space-y-2">
+                    {stats.recentActivity.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="flex items-start gap-3 text-sm border-b border-primary/5 pb-2"
+                      >
+                        <span className="text-xs text-neutral-text/40 w-32 shrink-0">
+                          {formatDate(entry.timestamp)}
+                        </span>
+                        <span className="text-xs font-semibold text-primary w-28 shrink-0 truncate">
+                          {entry.school?.name ?? "—"}
+                        </span>
+                        <span className="text-xs text-neutral-text/70">{entry.action}</span>
+                        <span className="text-xs text-neutral-text/40 ml-auto truncate max-w-[140px]">
+                          {entry.userId}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           </section>

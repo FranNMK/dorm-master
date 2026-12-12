@@ -148,7 +148,7 @@ function GrantSubscriptionForm({
           {error}
         </div>
       )}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         <div>
           <label className="block text-xs text-neutral-text/60 mb-1">Module</label>
           <select value={moduleKey} onChange={(e) => setModuleKey(e.target.value)} className={selectCls + " w-full"}>
@@ -334,18 +334,18 @@ export default function SchoolDetailPage() {
         </div>
 
         {/* Quick actions */}
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <button
             onClick={handleForceLogout}
             disabled={actionLoading}
-            className="border border-red-200 text-red-600 text-sm px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors disabled:opacity-50"
+            className="w-full sm:w-auto justify-center border border-red-200 text-red-600 text-sm px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors disabled:opacity-50"
           >
             Force Logout
           </button>
           <button
             onClick={handleExportStudents}
             disabled={actionLoading}
-            className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-50"
+            className="w-full sm:w-auto justify-center border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-50"
           >
             Export Students
           </button>
@@ -354,8 +354,8 @@ export default function SchoolDetailPage() {
             disabled={actionLoading}
             className={
               school.status === "active"
-                ? "border border-red-200 text-red-600 text-sm px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors disabled:opacity-50"
-                : "border border-green-300 text-green-700 text-sm px-3 py-1.5 rounded-sm hover:bg-green-50 transition-colors disabled:opacity-50"
+                ? "w-full sm:w-auto justify-center border border-red-200 text-red-600 text-sm px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors disabled:opacity-50"
+                : "w-full sm:w-auto justify-center border border-green-300 text-green-700 text-sm px-3 py-1.5 rounded-sm hover:bg-green-50 transition-colors disabled:opacity-50"
             }
           >
             {school.status === "active" ? "Suspend School" : "Activate School"}
@@ -414,7 +414,42 @@ export default function SchoolDetailPage() {
           </button>
         </div>
 
-        <div className="border border-primary/15 rounded-sm overflow-hidden">
+        {/* Mobile subscription cards */}
+        <div className="md:hidden space-y-2">
+          {school.subscriptions.length === 0 ? (
+            <p className="text-sm text-neutral-text/40 text-center py-6 border border-primary/15 rounded-sm">
+              No subscriptions yet
+            </p>
+          ) : (
+            school.subscriptions.map((sub) => (
+              <div key={sub.id} className="border border-primary/15 rounded-sm p-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <p className="text-sm font-semibold text-primary capitalize">
+                    {sub.moduleKey.replace(/_/g, " ")}
+                  </p>
+                  <StatusBadge status={sub.status} />
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <p className="text-neutral-text/40">Tier</p>
+                    <p className="text-neutral-text/70 capitalize">{sub.tierKey}</p>
+                  </div>
+                  <div>
+                    <p className="text-neutral-text/40">Starts</p>
+                    <p className="text-neutral-text/70">{formatDate(sub.startsAt)}</p>
+                  </div>
+                  <div>
+                    <p className="text-neutral-text/40">Expires</p>
+                    <p className="text-neutral-text/70">{formatDate(sub.expiresAt)}</p>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop subscription table */}
+        <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
               <tr>

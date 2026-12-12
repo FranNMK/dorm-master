@@ -109,7 +109,7 @@ export default function NewSchoolPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-2xl mx-auto px-0">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <Link
@@ -278,17 +278,17 @@ export default function NewSchoolPage() {
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3">
+        <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="submit"
             disabled={saving}
-            className="bg-primary text-neutral font-semibold py-2 px-4 rounded-sm text-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
+            className="w-full sm:w-auto bg-primary text-neutral font-semibold py-2 px-4 rounded-sm text-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
             {saving ? "Creating…" : "Create School"}
           </button>
           <Link
             href="/super-admin/schools"
-            className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors flex items-center"
+            className="w-full sm:w-auto text-center border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors flex items-center justify-center"
           >
             Cancel
           </Link>

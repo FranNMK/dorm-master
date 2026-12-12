@@ -168,7 +168,69 @@ export default function CouponsPage() {
         <p className="text-xs font-semibold text-neutral-text/50 uppercase tracking-wider mb-3">
           All Coupons
         </p>
-        <div className="border border-primary/15 rounded-sm overflow-hidden">
+
+        {/* Mobile coupon cards */}
+        <div className="md:hidden space-y-2">
+          {loading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="border border-primary/10 rounded-sm p-3 animate-pulse space-y-2">
+                <div className="h-3 bg-primary/10 rounded-sm w-1/3" />
+                <div className="h-3 bg-primary/10 rounded-sm w-2/3" />
+              </div>
+            ))
+          ) : coupons.length === 0 ? (
+            <p className="text-sm text-neutral-text/40 text-center py-8">No coupons yet</p>
+          ) : (
+            coupons.map((c) => (
+              <div key={c.id} className="border border-primary/15 rounded-sm p-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="font-mono font-semibold text-primary">{c.code}</span>
+                  {c.isActive ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Active</span>
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-text/50">Inactive</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs mb-2">
+                  <div>
+                    <span className="text-neutral-text/40">Type: </span>
+                    <span className="text-neutral-text/70 capitalize">{c.type.replace(/_/g, " ")}</span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-text/40">Value: </span>
+                    <span className="text-neutral-text/70">{couponValueLabel(c.type, c.value)}</span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-text/40">Module: </span>
+                    <span className="text-neutral-text/70">{c.moduleKey ? c.moduleKey.replace(/_/g, " ") : "Any"}</span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-text/40">Expires: </span>
+                    <span className="text-neutral-text/70">{formatDate(c.expiresAt)}</span>
+                  </div>
+                  <div>
+                    <span className="text-neutral-text/40">Redeemed: </span>
+                    <span className="text-neutral-text/70">
+                      {c._count.redemptions}
+                      {c.maxRedemptions != null && <span className="text-neutral-text/40"> / {c.maxRedemptions}</span>}
+                    </span>
+                  </div>
+                </div>
+                {c.isActive && (
+                  <button
+                    onClick={() => handleDeactivate(c.id, c.code)}
+                    className="w-full text-center border border-red-200 text-red-600 text-sm px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors"
+                  >
+                    Deactivate
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop coupon table */}
+        <div className="hidden md:block border border-primary/15 rounded-sm overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
               <tr>
