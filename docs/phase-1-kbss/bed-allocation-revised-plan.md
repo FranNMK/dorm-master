@@ -1,9 +1,9 @@
-> **Historical document:** This file describes the original Auth0-based plan; see [`docs/SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current auth design.
+> **Historical document:** This file describes the original Auth0-based plan; see [`SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current auth design.
 
 # Bed Allocation Revised — Implementation Plan
 
-**Source of truth:** `docs/kigumo-bendera-dorm-srs.md` (§4.4, to be updated)
-**Related plan:** `docs/kbss-dorm-plan.md` (Sub-Task 6, to be updated)
+**Source of truth:** `kigumo-bendera-dorm-srs.md` (§4.4, to be updated)
+**Related plan:** `kbss-dorm-plan.md` (Sub-Task 6, to be updated)
 **Stack:** Next.js 14 · TypeScript · Tailwind CSS · Prisma · TiDB Serverless (MySQL) · Auth0
 
 ---
@@ -42,8 +42,8 @@ The work is split into four sequential sub-tasks: schema, API, UI core, UI bulk 
 | `src/app/dashboard/allocation/page.tsx` | Add "Bulk Allocate" button; surface `bedCategory` column |
 | New `src/app/dashboard/allocation/bulk/page.tsx` | Bulk allocation wizard (FR-14, FR-16, FR-17, FR-18) |
 | New `src/app/dashboard/allocation/special/page.tsx` | Special Bed Assignment screen (FR-15) |
-| `docs/kigumo-bendera-dorm-srs.md` | Replace §4.4 and renumber §4.5 FRs |
-| `docs/kbss-dorm-plan.md` | Update Sub-Task 6; add new sub-task stubs |
+| `kigumo-bendera-dorm-srs.md` | Replace §4.4 and renumber §4.5 FRs |
+| `kbss-dorm-plan.md` | Update Sub-Task 6; add new sub-task stubs |
 
 ---
 
@@ -56,24 +56,24 @@ Update the two source-of-truth docs so every downstream sub-task and future main
 from the revised spec, not the old one. These are purely textual changes — no code.
 
 ### Expected Outcomes
-- `docs/kigumo-bendera-dorm-srs.md` §4.4 replaced with the full FR-12–FR-18 text, §4.5 renumbered
+- `kigumo-bendera-dorm-srs.md` §4.4 replaced with the full FR-12–FR-18 text, §4.5 renumbered
   to FR-19–FR-20, and the Data Model section updated with the two new Student fields.
-- `docs/kbss-dorm-plan.md` Sub-Task 6 updated to "done (original FR-12/FR-13 only)" and a short
+- `kbss-dorm-plan.md` Sub-Task 6 updated to "done (original FR-12/FR-13 only)" and a short
   cross-reference note added pointing to this plan file.
 
 ### Todo List
-1. In `docs/kigumo-bendera-dorm-srs.md`:
+1. In `kigumo-bendera-dorm-srs.md`:
    - Replace §4.4 text with the full FR-12–FR-18 spec as provided.
    - Renumber §4.5 header to keep Dorm Secretaries/Cleaners as FR-19–FR-20.
    - In §6 Data Model, add `requiresSingleBed` and `specialNeedNote` to the Students line.
-2. In `docs/kbss-dorm-plan.md` Sub-Task 6:
+2. In `kbss-dorm-plan.md` Sub-Task 6:
    - Change status note to reflect original FR-12/FR-13 done; revised FR-14–FR-18 tracked here.
    - Add a "See also: `bed-allocation-revised-plan.md`" line.
 
 ### Relevant Context
-- Current §4.4 is at lines 92–94 of `docs/kigumo-bendera-dorm-srs.md`.
+- Current §4.4 is at lines 92–94 of `kigumo-bendera-dorm-srs.md`.
 - Current §4.5 (FR-14/FR-15) is at lines 96–99 — renumber to FR-19/FR-20.
-- Sub-Task 6 is at lines 282–329 of `docs/kbss-dorm-plan.md`.
+- Sub-Task 6 is at lines 282–329 of `kbss-dorm-plan.md`.
 
 ---
 
@@ -257,7 +257,7 @@ existing allocation page.
 ### Relevant Context
 - Existing allocation page: `src/app/dashboard/allocation/page.tsx` (260 lines).
 - Student form: `src/components/students/` — check `StudentForm.tsx` or equivalent.
-- Design rules from `docs/kbss-dorm-plan.md` Overview: flat colors, navy/amber/neutral palette,
+- Design rules from `kbss-dorm-plan.md` Overview: flat colors, navy/amber/neutral palette,
   no gradients, tables degrade to stacked cards on mobile.
 - "Bulk Allocate" button should use the amber accent (`#E8A33D`) to distinguish it as a
   high-impact action; pair with a confirmation state before triggering commit.

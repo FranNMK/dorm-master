@@ -106,8 +106,8 @@ The system now has two purchasable modules, priced per school size, billed yearl
 | Digital Duty Roster Management | `duty_roster` |
 
 Tier names (Sprout → Growth → Academy → Campus → Enterprise) replace the old concept
-of a single school with unlimited access. See [`../dorm-master-platform-plan.md`](../../dorm-master-platform-plan.md)
-for full pricing tables.
+of a single school with unlimited access. See [`dorm-master-platform-plan.md`](dorm-master-platform-plan.md)
+for the full pricing tables.
 
 Payment is processed via **IntaSend** (M-Pesa, card, bank transfer) — Kenya-native
 payment gateway replacing the original Stripe design intention.
@@ -118,11 +118,11 @@ payment gateway replacing the original Stripe design intention.
 
 | File | Description |
 |---|---|
+| [`dorm-master-platform-plan.md`](dorm-master-platform-plan.md) | **Master build plan** — Tracks A, B, C with full todo lists and statuses |
+| [`ADR.md`](ADR.md) | Architecture Decision Records ADR-06 to ADR-12 for Phase 2 decisions |
 | [`HISTORY.md`](HISTORY.md) | Git-level changelog of the multi-tenancy refactor |
-| [`MULTI_TENANCY.md`](MULTI_TENANCY.md) | Deep-dive into the tenant isolation architecture (tenantDb, schoolId, composite keys) |
+| [`MULTI_TENANCY.md`](MULTI_TENANCY.md) | Deep-dive into the tenant isolation architecture (`tenantDb`, `schoolId`, composite keys) |
 | [`PITCH.md`](PITCH.md) | 2-minute capstone pitch outline for the project |
-| [`PLATFORM_PLAN.md`](PLATFORM_PLAN.md) | Phase 2 build plan — super-admin dashboard, billing, modules, IntaSend |
-| [`ADR.md`](ADR.md) | Architecture Decision Records for Phase 2 decisions |
 
 ---
 

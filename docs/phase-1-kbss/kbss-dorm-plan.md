@@ -1,4 +1,4 @@
-> **Historical document:** This file describes the original Auth0-based plan; see [`docs/SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current custom session auth design.
+> **Historical document:** This file describes the original Auth0-based plan; see [`SYSTEM_DESIGN.md` (ADR-03)](SYSTEM_DESIGN.md#adr-03-custom-session-auth-jose--bcryptjs--resend-vs-auth0) for the current custom session auth design.
 
 # Kigumo Bendera Dorms — Implementation Plan
 
@@ -211,7 +211,7 @@ _Record any deviations here after implementation._
 
 > **FR-14 through FR-18 (bulk allocation, special-needs assignment, stream separation,
 > category fallback, preview-before-commit) are tracked separately.**
-> See: `docs/bed-allocation-revised-plan.md`
+> See: `bed-allocation-revised-plan.md`
 
 ### Intent
 Implement the core operational workflow: assigning a student to a bed, and
@@ -243,7 +243,7 @@ is the primary day-to-day tool for dorm masters.
 ### Deviations from SRS
 - The revised SRS §4.4 (FR-14–FR-18) adds bulk allocation, special-needs flow, stream
   separation, category fallback, and preview-before-commit. These are new features tracked
-  in `docs/bed-allocation-revised-plan.md`, not deviations from the original implementation.
+  in `bed-allocation-revised-plan.md`, not deviations from the original implementation.
 
 ---
 

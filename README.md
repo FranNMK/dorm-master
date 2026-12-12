@@ -202,8 +202,25 @@ npm test           # 69 tests across 8 suites
 ```
 .
 ├── docs/
-│   ├── phase-1-kbss/          ← Phase 1: single-school KBSS pilot docs
-│   └── phase-2-dorm-master/   ← Phase 2: multi-tenant platform docs
+│   ├── README.md              ← Docs index — start here
+│   ├── phase-1-kbss/          ← Phase 1: single-school KBSS pilot
+│   │   ├── README.md
+│   │   ├── SYSTEM_DESIGN.md   ← ADR-01 to ADR-05 (architecture decisions)
+│   │   ├── kigumo-bendera-dorm-srs.md  ← Original SRS
+│   │   ├── kbss-dorm-plan.md  ← Original 10-task build plan
+│   │   ├── kbss-cleaning-system-plan.md
+│   │   ├── kbss-improvements-plan.md
+│   │   ├── kbss-reports-print-plan.md
+│   │   ├── academic-years-plan.md
+│   │   ├── bed-allocation-revised-plan.md
+│   │   └── student-bulk-operations-plan.md
+│   └── phase-2-dorm-master/   ← Phase 2: multi-tenant SaaS platform
+│       ├── README.md
+│       ├── dorm-master-platform-plan.md  ← Full Phase 2 build plan (Tracks A, B, C)
+│       ├── ADR.md             ← ADR-06 to ADR-12
+│       ├── HISTORY.md
+│       ├── MULTI_TENANCY.md
+│       └── PITCH.md
 ├── prisma/
 │   ├── schema.prisma          ← 16 models, 8 enums
 │   ├── seed.ts                ← Demo school seed (guarded)
@@ -231,7 +248,9 @@ npm test           # 69 tests across 8 suites
 │       ├── session.ts         ← JWT session (schoolId in payload)
 │       ├── allocator.ts       ← Bulk bed allocation algorithm
 │       └── validators.ts      ← Zod schemas
-├── dorm-master-platform-plan.md  ← Full Phase 2 build plan (Tracks A, B, C)
+├── README.md                  ← You are here
+├── DEPLOYMENT.md              ← Vercel + TiDB deployment guide
+├── CONTRIBUTIONS.md           ← Attribution and commit history
 └── vercel.json
 ```
 

@@ -68,16 +68,30 @@ desktop file. This created:
 
 ## Phase 1 Document Index
 
+### Architecture & Requirements
+
 | File | Description |
 |---|---|
+| [`kigumo-bendera-dorm-srs.md`](kigumo-bendera-dorm-srs.md) | Original Software Requirements Specification for Kigumo Bendera Senior School |
+| [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) | Architecture Decision Records ADR-01 to ADR-05 (stack, auth migration, allocator, security) |
 | [`kbss-dorm-plan.md`](kbss-dorm-plan.md) | Original 10-sub-task implementation plan (Auth0-based, historical) |
-| [`kigumo-bendera-dorm-srs.md`](kigumo-bendera-dorm-srs.md) | Software Requirements Specification for Kigumo Bendera Senior School |
-| [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) | Architecture decisions including ADR-03 (Auth0 → custom session) |
-| [`academic-years-plan.md`](academic-years-plan.md) | Plan for academic year management feature |
-| [`bed-allocation-revised-plan.md`](bed-allocation-revised-plan.md) | Revised bed allocation algorithm plan |
-| [`student-bulk-operations-plan.md`](student-bulk-operations-plan.md) | Bulk student upload and operations plan |
+
+### Feature Plans (all implemented)
+
+| File | Description |
+|---|---|
+| [`academic-years-plan.md`](academic-years-plan.md) | Academic year management page and student year-reassignment |
+| [`bed-allocation-revised-plan.md`](bed-allocation-revised-plan.md) | Revised bulk bed allocation algorithm (FR-12 to FR-18) |
+| [`student-bulk-operations-plan.md`](student-bulk-operations-plan.md) | Bulk student upload (.xlsx/.csv), filtering, and batch operations |
+| [`kbss-cleaning-system-plan.md`](kbss-cleaning-system-plan.md) | Cleaning Areas, Cleaning Groups, Cleaner Assignment, and Prefects module |
+| [`kbss-improvements-plan.md`](kbss-improvements-plan.md) | 9 UX/analytics improvements: logger, analytics dashboard, sidebar, loading bar, etc. |
+| [`kbss-reports-print-plan.md`](kbss-reports-print-plan.md) | Print and Excel export bug fixes for the reports section |
+
+### Diagrams
+
+| File | Description |
+|---|---|
 | [`allocationsForBed.png`](allocationsForBed.png) | Allocation flow diagram |
 | [`ArchitectureDesign.png`](ArchitectureDesign.png) | Phase 1 architecture diagram |
 | [`designfordata.png`](designfordata.png) | Data model diagram |
 | [`studentModule.png`](studentModule.png) | Student module UI diagram |
-| [`n.sql`](n.sql) | Utility SQL statements used during Phase 1 |
