@@ -28,24 +28,7 @@ import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { bulkStudentsSchema } from "@/lib/validators";
-
-const CBC_CLASSES = new Set(["G10", "G11", "G12"]);
-// G10 assessment number is optional — G11 and G12 require it
-const ASSESSMENT_REQUIRED_CLASSES = new Set(["G11", "G12"]);
-
-interface UploadRow {
-  stAdmNo: string;
-  stName: string;
-  stream: string;
-  indexNo?: string;
-  assessmentNo?: string;
-}
-
-interface RowError {
-  row: number;
-  stAdmNo: string;
-  reason: string;
-}
+import { validateBulkRows, findDuplicateRows, CBC_CLASSES } from "@/lib/students/bulk-validation";
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
   const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
@@ -63,50 +46,22 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   const isCBC = CBC_CLASSES.has(classCode);
 
   // ── Per-row validation ──────────────────────────────────────────────────
-  const errors: RowError[] = [];
-  const validRows: UploadRow[] = [];
-
-  rows.forEach((row, idx) => {
-    const rowNum = idx + 1;
-    const admNo = (row.stAdmNo ?? "").trim();
-    const name = (row.stName ?? "").trim();
-    const stream = (row.stream ?? "").trim();
-    const assessmentNo = (row.assessmentNo ?? "").trim();
-
-    if (!admNo) {
-      errors.push({ row: rowNum, stAdmNo: admNo, reason: "ADMNO is missing" });
-      return;
-    }
-    if (!name) {
-      errors.push({ row: rowNum, stAdmNo: admNo, reason: "NAME is missing" });
-      return;
-    }
-    if (!stream) {
-      errors.push({ row: rowNum, stAdmNo: admNo, reason: "STREAM is missing" });
-      return;
-    }
-    if (ASSESSMENT_REQUIRED_CLASSES.has(classCode) && !assessmentNo) {
-      errors.push({ row: rowNum, stAdmNo: admNo, reason: "ASSESSMENT NO is required for G11 and G12" });
-      return;
-    }
-
-    validRows.push({ stAdmNo: admNo, stName: name, stream, assessmentNo: assessmentNo || undefined });
-  });
+  const { validRows, errors } = validateBulkRows(rows, classCode);
 
   if (validRows.length === 0) {
     return NextResponse.json({ inserted: 0, skipped: 0, errors }, { status: 200 });
   }
 
-  // ── Duplicate detection (single bulk query) ─────────────────────────────
+  // ── Duplicate detection (single bulk query, school-scoped via tenantDb) ──
   const allAdmNos = validRows.map((r) => r.stAdmNo);
   const existing = await db.student.findMany({
     where: { stAdmNo: { in: allAdmNos } },
     select: { stAdmNo: true },
   });
-  const existingSet = new Set(existing.map((e) => e.stAdmNo));
-
-  const toInsert = validRows.filter((r) => !existingSet.has(r.stAdmNo));
-  const skippedCount = validRows.length - toInsert.length;
+  const { toInsert, skippedCount } = findDuplicateRows(
+    validRows,
+    existing.map((e) => e.stAdmNo)
+  );
 
   let insertedCount = 0;
 

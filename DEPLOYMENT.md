@@ -23,13 +23,19 @@ There is no separate backend server or API deployment to manage.
 > Onboarding a real second school also requires data-protection steps (`TODO(frank)`).
 
 1. Create a **TiDB Serverless** cluster (recommended region: `eu-central-1` / Frankfurt to sit close to Vercel `fra1`).
-2. Create a database (e.g., `kbss_dorms`) and obtain the MySQL-compatible connection string with TLS (`?sslaccept=strict` or TiDB Cloud CA/SSL query string).
-3. Push the Prisma schema from your local machine using the target database URL:
+2. Create a database (e.g., `dorm_master`) and obtain the MySQL-compatible connection string with TLS (`?sslaccept=strict` or TiDB Cloud CA/SSL query string).
+3. Apply the versioned Prisma migrations from your local machine using the target database URL:
 
 ```bash
 npx prisma generate
-npx prisma db push
+npx prisma migrate deploy
 ```
+
+> **`migrate deploy` vs `db push`:** This project uses versioned migration files (`prisma/migrations/`). Two migrations exist:
+> - `0_init` — full initial schema (all 16 models)
+> - `20261210193028_platform_billing_and_modules` — adds Subscription and Coupon models
+>
+> `npx prisma migrate deploy` applies these in order and records each in the `_prisma_migrations` table, making the schema state reproducible and auditable. Use `db push` only on throwaway databases (e.g. a local dev DB you are willing to wipe).
 
 4. *(Optional — disposable demo database ONLY)* Seed fictional demo data:
 
@@ -51,7 +57,7 @@ Configure the following environment variables in **Vercel → Project → Settin
 | Variable | Purpose | Notes |
 |---|---|---|
 | `DATABASE_URL` | TiDB Serverless MySQL connection string | Keep secret; use `?sslaccept=strict` or TiDB TLS params |
-| `SESSION_SECRET` | HS256 JWT signing key for `dorm_master_session` | Must be at least 32 characters (`openssl rand -hex 32`); renaming from `kbss_session` invalidates existing sessions once |
+| `SESSION_SECRET` | HS256 JWT signing key for `dorm_master_session` | Must be at least 32 characters (`openssl rand -hex 32`) |
 | `APP_BASE_URL` | Canonical deployed URL (no trailing slash) | Used in password reset links, e.g. `https://your-app.vercel.app` |
 | `RESEND_API_KEY` | Resend API key for password reset emails | Optional if password reset emails are not used |
 | `RESEND_FROM` | Verified sender address in Resend | Must match a verified domain in Resend |
@@ -89,8 +95,49 @@ This places Vercel serverless functions in **Frankfurt (`fra1`)**, minimizing ne
 
 ---
 
-## 5. Post-Deploy Verification Checklist
+## 5. Super-Admin Bootstrap
 
+After migrations, create the platform owner account:
+
+```bash
+ALLOW_WRITE=true \
+SUPER_ADMIN_EMAIL="you@example.com" \
+SUPER_ADMIN_PASSWORD="yourpassword123" \
+npm run bootstrap:super-admin
+```
+
+This script (`scripts/create-super-admin.ts`) requires `ALLOW_WRITE=true` and refuses to run otherwise. Run it once per new database.
+
+---
+
+## 6. Verify the Deployed Commit
+
+The public health endpoint returns the deployed commit SHA without requiring authentication:
+
+```
+GET https://dorm-master.vercel.app/api/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok",
+  "app": "dorm-master",
+  "version": "0.1.0",
+  "commit": "<VERCEL_GIT_COMMIT_SHA>",
+  "environment": "production",
+  "time": "<ISO-8601 timestamp>"
+}
+```
+
+`commit` will be `"local"` if `VERCEL_GIT_COMMIT_SHA` is not set (local dev). On Vercel it is set automatically by the platform.
+
+---
+
+## 7. Post-Deploy Verification Checklist
+
+- [ ] `GET /api/health` returns `{ "status": "ok" }` and the correct commit SHA (no login required).
 - [ ] Visit `/` and confirm public pages (`/`, `/about`, `/contact`) load without errors.
 - [ ] Visit `/login` and sign in with an `admin` account; confirm redirect to `/dashboard`.
 - [ ] Confirm unauthenticated `GET /api/students` returns `401`.
