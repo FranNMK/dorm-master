@@ -15,12 +15,16 @@ export async function middleware(request: NextRequest) {
 
   const isApiRoute = pathname.startsWith("/api/");
   const isAuthApiRoute = pathname.startsWith("/api/auth/");
+  const isHealthRoute = pathname === "/api/health";
   const isDashboard = pathname.startsWith("/dashboard");
   const isSuperAdminPage = pathname.startsWith("/super-admin");
   const isSuperAdminApi = pathname.startsWith("/api/super-admin");
 
   // Let public API auth routes (login, logout, reset) pass through
   if (isAuthApiRoute) return NextResponse.next();
+
+  // Let the public health check pass through without a session
+  if (isHealthRoute) return NextResponse.next();
 
   // Protect /api/super-admin routes — must be checked before the generic API guard
   if (isSuperAdminApi) {
