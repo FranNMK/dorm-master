@@ -6,6 +6,24 @@
 
 ---
 
+## Reviewer Guide (Capstone)
+
+| Required deliverable | Where to find it |
+|---|---|
+| Live application (frontend + backend) | https://dorm-master.vercel.app (one Next.js deployment; API routes in `src/app/api/`). Deployed commit: https://dorm-master.vercel.app/api/health |
+| README | this file |
+| DEPLOYMENT.md | [DEPLOYMENT.md](DEPLOYMENT.md) |
+| CONTRIBUTIONS.md | [CONTRIBUTIONS.md](CONTRIBUTIONS.md) |
+| Unit tests (`*.spec.ts`, `*.test.ts`) | [`src/lib/__tests__/`](src/lib/__tests__/) and [`src/lib/students/`](src/lib/students/) |
+| End-to-end / route tests (`*.e2e-spec.ts`) | [`src/app/api/__tests__/`](src/app/api/__tests__/) |
+| Test results | [docs/TEST_REPORT.md](docs/TEST_REPORT.md) |
+| Commit history | https://github.com/FranNMK/dorm-master/commits/main |
+| System design and stack decision | [ADRs](docs/phase-2-dorm-master/ADR.md), [Phase 1 design](docs/phase-1-kbss/SYSTEM_DESIGN.md) |
+
+**Layout note:** the submission checklist names `api/` and `client/` folders. This project is one Next.js application: the API layer is `src/app/api/` (route handlers) and the UI is under `src/app/`. Tests follow Jest naming and sit beside the code they test. The stack differs from the course stack and the reasoning is documented in the ADRs.
+
+---
+
 ## Project History — Two Phases
 
 This project evolved through two distinct phases. Each phase has its own documentation folder:
@@ -37,11 +55,25 @@ Kenyan secondary school boarding facilities are managed with legacy MS Access da
 ## Live Deployment
 
 - **Live URL:** https://dorm-master.vercel.app
-- **Demo school (seed with `ALLOW_SEED=true` on a disposable DB):**
-  - Admin: `demo-admin@example.invalid` (password: `DEMO_ADMIN_PASSWORD`)
-  - Dorm Master: `demo-dm@example.invalid` (password: `DEMO_DORMMASTER_PASSWORD`)
+- **Health / deployed commit:** https://dorm-master.vercel.app/api/health (public, no login required)
+- **Demo credentials:** provided in the submission document.
 
-> ⚠️ Never run `npm run db:seed` against production data.
+> Never list super-admin credentials in a public repository.
+
+---
+
+## Screenshots
+
+Screenshots are stored under [`docs/screenshots/`](docs/screenshots/) using fictional data only.
+
+| Screen | File |
+|---|---|
+| Login page | TODO(frank): `docs/screenshots/login.png` |
+| Dashboard (KPI cards + charts) | TODO(frank): `docs/screenshots/dashboard.png` |
+| Student bulk upload wizard | TODO(frank): `docs/screenshots/bulk-upload.png` |
+| Allocation preview (auto-allocator) | TODO(frank): `docs/screenshots/allocation-preview.png` |
+| Printed report (sample) | TODO(frank): `docs/screenshots/report-print.png` |
+| School list (super-admin dashboard) | TODO(frank): `docs/screenshots/school-list.png` (add if the super-admin dashboard is live) |
 
 ---
 
@@ -62,16 +94,12 @@ Kenyan secondary school boarding facilities are managed with legacy MS Access da
 ### Super-Admin Dashboard (`/super-admin/`)
 - **School Management:** Create schools, view stats, onboarding checklist, activate/suspend
 - **Session Control:** Force-logout all sessions for a school instantly
-- **Subscriptions:** Manually grant or extend module subscriptions per school
-- **Coupon System:** Create `percent_off`, `fixed_off`, and `free_trial` coupon codes
+- **Subscriptions:** Manually grant or extend module subscriptions per school (super-admin only — no online checkout)
+- **Coupon Management:** Create `percent_off`, `fixed_off`, and `free_trial` coupon codes (super-admin only — no redemption flow in the live app)
 - **Platform Analytics:** Cross-school KPIs, activity feed, audit log
 - **Data Export:** Download a school's student data as CSV
 
-### Billing & Modules (Track C — in progress)
-- Two purchasable modules: **Digital Dorm Management** and **Digital Duty Roster Management**
-- Five pricing tiers per module based on student headcount: Sprout → Growth → Academy → Campus → Enterprise
-- Yearly billing via **IntaSend** (M-Pesa, card, bank transfer)
-- 15% bundle discount when both modules are purchased together
+> **Note on subscriptions and coupons:** The database schema, super-admin API (`/api/super-admin/schools/[id]/subscriptions`, `/api/super-admin/coupons`), and super-admin UI pages for subscriptions and coupons are present and functional. However, **no subscription check gates any school-staff route or dashboard page** — the demo school and all schools can use all features regardless of subscription status. No online payment or checkout flow (IntaSend or otherwise) is shipped. See Roadmap below.
 
 ---
 
@@ -90,7 +118,6 @@ Kenyan secondary school boarding facilities are managed with legacy MS Access da
 | Spreadsheets | `exceljs` 4.4, `papaparse` 5.7 |
 | Testing | Jest 30.5, `ts-jest` 29.4 |
 | Hosting | Vercel (`fra1` region) |
-| Payments | IntaSend (M-Pesa, card, bank) |
 
 ---
 
@@ -101,6 +128,7 @@ Request
    │
    ├─► Middleware (Edge Runtime)
    │     JWT session check → route to /dashboard, /super-admin, or /login
+   │     /api/health passes through without a session
    │
    ├─► /dashboard/* (school staff)
    │     requireTenantContext() → tenantDb(schoolId) → TiDB
@@ -186,14 +214,23 @@ Script-only: `ALLOW_WRITE`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`
 ```bash
 npx tsc --noEmit   # Type check
 npm run lint       # ESLint
-npm test           # 69 tests across 8 suites
+npm test           # 133 tests across 12 suites (1 suite skipped without TEST_DATABASE_URL)
+npm run test:cov   # With coverage
 ```
 
-**Test coverage:**
-- Allocation algorithm (`allocator.spec.ts`) — stream interleaving, fallback, 3-bed gap, determinism
-- Auth helpers (`requireRole`, `getSessionRole`, `checkDormScope`, `roleMapping`)
-- API route authorization, RBAC, audit logging, privacy rules, tenant isolation (`routes.e2e-spec.ts`)
-- Report frame utilities (`reportFrame.test.ts`)
+**Test suites:**
+- `src/lib/__tests__/allocator.spec.ts` — allocation algorithm: stream interleaving, fallback, 3-bed gap, determinism
+- `src/lib/__tests__/bulk-validation.spec.ts` — pure row-validation helpers: required fields, CBC/8-4-4 rules, case sensitivity, within-file duplicate gap documented
+- `src/lib/__tests__/checkDormScope.test.ts`, `getSessionRole.test.ts`, `requireRole.test.ts`, `roleMapping.test.ts` — auth helpers
+- `src/lib/__tests__/reportFrame.test.ts` — report frame utilities
+- `src/lib/__tests__/tenantDb.test.ts` — `tenantDb` proxy: `schoolId` injection, isolation violation throw
+- `src/lib/__tests__/tenancy.integration.test.ts` — live DB tenant isolation (**requires `TEST_DATABASE_URL`; skipped otherwise**)
+- `src/app/api/__tests__/health.e2e-spec.ts` — `GET /api/health`: public access, response shape, env fallbacks, no secrets leaked
+- `src/app/api/__tests__/bulk.e2e-spec.ts` — `POST /api/students/bulk`: auth, duplicates, tenant scoping, body `schoolId` ignored
+- `src/app/api/__tests__/bulk-delete.e2e-spec.ts` — `DELETE /api/students/bulk-delete`: admin-only, dependent records, beds freed, audit log
+- `src/app/api/__tests__/routes.e2e-spec.ts` — allocation, promote/demote/archive, student CRUD, RBAC, audit logging, privacy rules
+
+Full results: [docs/TEST_REPORT.md](docs/TEST_REPORT.md)
 
 ---
 
@@ -203,6 +240,7 @@ npm test           # 69 tests across 8 suites
 .
 ├── docs/
 │   ├── README.md              ← Docs index — start here
+│   ├── TEST_REPORT.md         ← Test results (suites, counts, coverage)
 │   ├── phase-1-kbss/          ← Phase 1: single-school KBSS pilot
 │   │   ├── README.md
 │   │   ├── SYSTEM_DESIGN.md   ← ADR-01 to ADR-05 (architecture decisions)
@@ -247,7 +285,9 @@ npm test           # 69 tests across 8 suites
 │       ├── auth.ts            ← requireTenantContext, requireSuperAdmin, forceLogoutAt
 │       ├── session.ts         ← JWT session (schoolId in payload)
 │       ├── allocator.ts       ← Bulk bed allocation algorithm
-│       └── validators.ts      ← Zod schemas
+│       ├── validators.ts      ← Zod schemas
+│       └── students/
+│           └── bulk-validation.ts  ← Pure row-validation helpers (testable, no I/O)
 ├── README.md                  ← You are here
 ├── DEPLOYMENT.md              ← Vercel + TiDB deployment guide
 ├── CONTRIBUTIONS.md           ← Attribution and commit history
@@ -261,15 +301,17 @@ npm test           # 69 tests across 8 suites
 - **Stateless sessions:** 8-hour JWT cookies; role changes take effect on next login (dormScope updates are live from DB on each request)
 - **No login throttling:** Failed attempts are logged but no account lockout yet
 - **Password reset tokens stored unhashed:** `Users.resetToken` is a plain random hex string
-- **Enterprise schools:** 5,001+ student schools require manual quote — no self-serve checkout flow
+- **Within-file duplicate admission numbers:** the bulk upload route does not detect two rows with the same `stAdmNo` in a single upload — the first is inserted, the second is silently dropped by `createMany({ skipDuplicates: true })`. Documented in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ---
 
-## Roadmap (Track C — in progress)
+## Roadmap (not yet shipped)
 
-- **C1** — Module access enforcement (gate API routes behind active subscriptions)
-- **C2** — Pricing config (`src/config/pricing.ts` with Sprout → Campus tiers)
-- **C3** — Coupon validation and redemption logic
-- **C4** — IntaSend checkout flow (create payment link → webhook → activate subscription)
-- **C5** — School billing dashboard (`/dashboard/billing`)
-- **C6** — Student quota enforcement per subscription tier
+The following items have partial groundwork in the codebase (database schema, super-admin management UI) but are **not reachable or functional for school-staff users** in the live app:
+
+- **C1** — Module access enforcement (gate API routes behind active subscriptions) — the subscription data model and super-admin management exist, but no tenant route checks subscriptions
+- **C2** — Pricing config (Sprout → Campus tiers) — schema and ADRs exist
+- **C3** — Coupon redemption flow (school-side) — coupon CRUD exists in super-admin only; no redemption endpoint for schools
+- **C4** — Online checkout flow (IntaSend: M-Pesa, card, bank transfer) — **not shipped, no payment env vars**
+- **C5** — School billing dashboard (`/dashboard/billing`) — not shipped
+- **C6** — Student quota enforcement per subscription tier — not shipped
