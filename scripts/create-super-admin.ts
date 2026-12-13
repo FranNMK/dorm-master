@@ -6,8 +6,8 @@
  *
  * Usage:
  *   ALLOW_WRITE=true \
- *   SUPER_ADMIN_EMAIL="frankmwash8121@gmail.com" \
- *   SUPER_ADMIN_PASSWORD="Admin@Sp2026." \
+ *   SUPER_ADMIN_EMAIL="the-email" \
+ *   SUPER_ADMIN_PASSWORD="the-password" \
  *   npm run bootstrap:super-admin
  *
  * Guards:
