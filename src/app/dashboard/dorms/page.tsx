@@ -4,6 +4,15 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { EntityTable, type Column } from "@/components/ui/EntityTable";
 import { Pagination } from "@/components/ui/Pagination";
+import {
+  isAnyRowDirty,
+  useUnsavedChangesWarning,
+  saveDraft,
+  loadDraft,
+  hasDraft,
+  clearDraft,
+  blockNavigationIfUnsaved,
+} from "@/lib/unsaved-changes";
 
 interface Dorm {
   dormCode: string;
@@ -90,12 +99,179 @@ function DormForm({
   );
 }
 
+// ── Bulk Dorm Form ─────────────────────────────────────────────────────────
+const MAX_BULK_ROWS = 8;
+
+interface BulkDormRow {
+  dormCode: string;
+  dName: string;
+  patron: string;
+  capacity: string;
+}
+
+const emptyRow = (): BulkDormRow => ({ dormCode: "", dName: "", patron: "", capacity: "" });
+const BULK_DRAFT_KEY = "dorms-bulk";
+
+function BulkDormForm({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) {
+  // Rows are restored if the user switched to another tab and came back.
+  const [rows, setRows] = useState<BulkDormRow[]>(() => loadDraft<BulkDormRow[]>(BULK_DRAFT_KEY) ?? [emptyRow()]);
+  const [rowErrors, setRowErrors] = useState<Record<number, Partial<Record<keyof BulkDormRow, string>>>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const dirty = isAnyRowDirty(rows as unknown as Record<string, unknown>[]);
+  const confirmDiscard = useUnsavedChangesWarning(dirty);
+
+  // Keep the draft in memory so leaving this tab does not lose the rows.
+  useEffect(() => { saveDraft(BULK_DRAFT_KEY, rows, dirty); }, [rows, dirty]);
+
+  function setCell(index: number, key: keyof BulkDormRow, val: string) {
+    setRows((rs) => rs.map((r, i) => (i === index ? { ...r, [key]: val } : r)));
+    setRowErrors((errs) => {
+      if (!errs[index]?.[key]) return errs;
+      const next = { ...errs, [index]: { ...errs[index] } };
+      delete next[index][key];
+      return next;
+    });
+    setError(null);
+  }
+
+  function addRow() {
+    setRows((rs) => (rs.length < MAX_BULK_ROWS ? [...rs, emptyRow()] : rs));
+  }
+
+  function removeRow(index: number) {
+    setRows((rs) => (rs.length > 1 ? rs.filter((_, i) => i !== index) : rs));
+    setRowErrors({});
+    setError(null);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const errs: Record<number, Partial<Record<keyof BulkDormRow, string>>> = {};
+    const seen = new Map<string, number>();
+    rows.forEach((r, i) => {
+      const rowErr: Partial<Record<keyof BulkDormRow, string>> = {};
+      if (!r.dormCode.trim()) rowErr.dormCode = "Required";
+      if (!r.dName.trim()) rowErr.dName = "Required";
+      if (!r.patron.trim()) rowErr.patron = "Required";
+      if (r.capacity.trim() && !/^\d+$/.test(r.capacity.trim())) rowErr.capacity = "Whole number";
+      const code = r.dormCode.trim().toUpperCase();
+      if (code) {
+        if (seen.has(code)) rowErr.dormCode = "Duplicate in form";
+        else seen.set(code, i);
+      }
+      if (Object.keys(rowErr).length) errs[i] = rowErr;
+    });
+    if (Object.keys(errs).length) {
+      setRowErrors(errs);
+      setError("Fix the highlighted rows. Nothing was saved.");
+      return;
+    }
+
+    setSaving(true);
+    setRowErrors({});
+    try {
+      const res = await fetch("/api/dorms/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dorms: rows.map((r) => ({
+            dormCode: r.dormCode,
+            dName: r.dName,
+            patron: r.patron,
+            capacity: r.capacity.trim() ? Number(r.capacity) : 0,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const mapped: Record<number, Partial<Record<keyof BulkDormRow, string>>> = {};
+        for (const re of (data.rowErrors ?? []) as { index: number; field: keyof BulkDormRow; message: string }[]) {
+          mapped[re.index] = { ...mapped[re.index], [re.field]: re.message };
+        }
+        for (const issue of (data.issues ?? []) as { path: string; message: string }[]) {
+          const m = /^dorms\.(\d+)\.(\w+)$/.exec(issue.path);
+          if (m) mapped[Number(m[1])] = { ...mapped[Number(m[1])], [m[2]]: issue.message };
+        }
+        setRowErrors(mapped);
+        setError(`${data.error ?? "Error"}. Nothing was saved.`);
+        return;
+      }
+      clearDraft(BULK_DRAFT_KEY);
+      onSuccess();
+    } catch { setError("Network error"); } finally { setSaving(false); }
+  }
+
+  const inputCls = (err?: string) =>
+    `${iCls()} ${err ? "border-red-400" : ""}`;
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {error && <div className="text-sm text-red-600 border border-red-300 bg-red-50 px-3 py-2 rounded-sm">{error}</div>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[640px]">
+          <thead>
+            <tr className="text-left text-xs text-neutral-text/60">
+              <th className="w-8 pb-1 font-medium">#</th>
+              <th className="pb-1 pr-2 font-medium">Dorm Code<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium">Dorm Name<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium">Patron<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-24">Capacity</th>
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const re = rowErrors[i] ?? {};
+              return (
+                <tr key={i} className="align-top">
+                  <td className="py-1 pr-2 text-xs text-neutral-text/50">{i + 1}</td>
+                  {(["dormCode", "dName", "patron", "capacity"] as const).map((key) => (
+                    <td key={key} className="py-1 pr-2">
+                      <input
+                        value={r[key]}
+                        onChange={(e) => setCell(i, key, e.target.value)}
+                        inputMode={key === "capacity" ? "numeric" : undefined}
+                        aria-label={`${key} row ${i + 1}`}
+                        placeholder={{ dormCode: "DORM_A", dName: "Simba Dormitory", patron: "Mr. Kamau", capacity: "0" }[key]}
+                        className={inputCls(re[key])}
+                      />
+                      {re[key] && <p className="text-xs text-red-600 mt-0.5">{re[key]}</p>}
+                    </td>
+                  ))}
+                  <td className="py-1">
+                    <button type="button" onClick={() => removeRow(i)} disabled={rows.length <= 1}
+                      aria-label={`Remove row ${i + 1}`}
+                      className="text-red-600 hover:text-red-800 disabled:opacity-30 disabled:cursor-not-allowed px-1.5 py-1">✕</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={addRow} disabled={rows.length >= MAX_BULK_ROWS}
+          className="text-sm border border-primary/20 text-primary px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">+ Add row</button>
+        <span className="text-xs text-neutral-text/50">{rows.length} of {MAX_BULK_ROWS} rows</span>
+      </div>
+      <div className="flex gap-3 pt-1">
+        <button type="submit" disabled={saving} className="bg-primary text-neutral text-sm font-semibold px-5 py-2 rounded-sm hover:bg-primary/90 transition-colors disabled:opacity-50">
+          {saving ? "Saving…" : `Save ${rows.length} Dorm${rows.length !== 1 ? "s" : ""}`}
+        </button>
+        <button type="button" onClick={() => { if (confirmDiscard()) { clearDraft(BULK_DRAFT_KEY); onCancel(); } }} className="text-sm border border-primary/15 px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function DormsPage() {
   const router = useRouter();
   const [dorms, setDorms] = useState<Dorm[]>([]);
   const [loading, setLoading] = useState(true);
-  const [panel, setPanel] = useState<{ mode: "create" | "edit"; dorm?: Dorm } | null>(null);
+  const [panel, setPanel] = useState<{ mode: "create" | "edit" | "bulk"; dorm?: Dorm } | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const LIMIT = 50;
@@ -111,6 +287,9 @@ export default function DormsPage() {
   }, [page]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Re-open the mass-add panel if the user left with unsaved rows.
+  useEffect(() => { if (hasDraft(BULK_DRAFT_KEY)) setPanel({ mode: "bulk" }); }, []);
 
   const COLUMNS: Column<Dorm>[] = [
     { key: "dormCode", label: "Code", render: (d) => <span className="font-mono text-xs">{d.dormCode}</span> },
@@ -143,21 +322,31 @@ export default function DormsPage() {
           <p className="text-xs text-neutral-text/50 mt-0.5">Manage dorm buildings and patrons</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => router.push("/dashboard/cubes")} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Cubes →</button>
-          <button onClick={() => router.push("/dashboard/beds")} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Beds →</button>
+          <button onClick={() => { if (!blockNavigationIfUnsaved()) router.push("/dashboard/cubes"); }} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Cubes →</button>
+          <button onClick={() => { if (!blockNavigationIfUnsaved()) router.push("/dashboard/beds"); }} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Beds →</button>
+          <button onClick={() => setPanel({ mode: "bulk" })} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Mass Add</button>
           <button onClick={() => setPanel({ mode: "create" })} className="bg-accent text-primary text-sm font-semibold px-4 py-1.5 rounded-sm hover:bg-accent/90 transition-colors">+ Add Dorm</button>
         </div>
       </div>
 
       {panel && (
         <div className="border border-primary/15 bg-primary/5 rounded-sm p-5 mb-6">
-          <h2 className="text-sm font-semibold text-primary mb-4">{panel.mode === "create" ? "Add New Dorm" : `Edit — ${panel.dorm?.dName}`}</h2>
-          <DormForm
-            mode={panel.mode}
-            defaultValues={panel.dorm ? { dormCode: panel.dorm.dormCode, dName: panel.dorm.dName, patron: panel.dorm.patron } : undefined}
-            onSuccess={() => { setPanel(null); load(); }}
-            onCancel={() => setPanel(null)}
-          />
+          <h2 className="text-sm font-semibold text-primary mb-4">
+            {panel.mode === "bulk" ? "Mass Add Dorms" : panel.mode === "create" ? "Add New Dorm" : `Edit — ${panel.dorm?.dName}`}
+          </h2>
+          {panel.mode === "bulk" ? (
+            <BulkDormForm
+              onSuccess={() => { setPanel(null); load(); }}
+              onCancel={() => setPanel(null)}
+            />
+          ) : (
+            <DormForm
+              mode={panel.mode}
+              defaultValues={panel.dorm ? { dormCode: panel.dorm.dormCode, dName: panel.dorm.dName, patron: panel.dorm.patron } : undefined}
+              onSuccess={() => { setPanel(null); load(); }}
+              onCancel={() => setPanel(null)}
+            />
+          )}
         </div>
       )}
 

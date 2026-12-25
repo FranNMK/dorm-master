@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { LogoutModal } from "./LogoutModal";
 import { SchoolProvider } from "./SchoolContext";
 import { brandConfig } from "@/config/brand";
+import { blockNavigationIfUnsaved } from "@/lib/unsaved-changes";
 
 interface NavItem {
   href: string;
@@ -162,7 +163,14 @@ export function DashboardLayoutClient({
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={(e) => {
+                        // Refuse to leave a page that holds unsaved mass-entry rows.
+                        if (!isActive && blockNavigationIfUnsaved()) {
+                          e.preventDefault();
+                          return;
+                        }
+                        setSidebarOpen(false);
+                      }}
                       title={collapsed ? item.label : undefined}
                       className={`
                         flex items-center rounded-sm text-sm font-medium

@@ -128,7 +128,7 @@ bed assignment. No UI changes yet.
 ### Expected Outcomes
 - `POST /api/allocation` (existing):
   - Now also checks: if bed is `single` category, student must have `requiresSingleBed = true`.
-  - And: if student has `requiresSingleBed = true`, bed must be `single` category.
+  - And: if student has `requiresSingleBed = true`, bed must be `single` or `lower_odd` (never `upper_even`) — revised rule; see `isBedCategoryAllowed()` in `src/lib/allocator.ts`.
   - Error responses are clear and specific (400 with descriptive message).
 - `GET /api/beds` exposes `bedCategory` in its response.
 - `GET /api/students` exposes `requiresSingleBed`; strips `specialNeedNote` from the response

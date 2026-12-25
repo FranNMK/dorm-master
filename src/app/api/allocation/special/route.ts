@@ -1,13 +1,13 @@
 /**
  * POST /api/allocation/special
  *
- * Manual single-bed assignment for students flagged as RequiresSingleBed.
+ * Manual bed assignment for students flagged as RequiresSingleBed.
  *
  * Body: { stAdmNo, bedNo, yearId }
  *
  * Validates:
  *   - Student has requiresSingleBed = true
- *   - Bed has bedCategory = "single"
+ *   - Bed has bedCategory "single" or "lower_odd" (single preferred; never "upper_even")
  *   - Bed is vacant and OK
  *   - Student has no open allocation this year
  *
@@ -24,6 +24,7 @@ import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { assignBedSchema } from "@/lib/validators";
+import { isBedCategoryAllowed } from "@/lib/allocator";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
@@ -130,9 +131,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       { status: 403 }
     );
   }
-  if (bed.bedCategory !== "single") {
+  if (!isBedCategoryAllowed(true, bed.bedCategory)) {
     return NextResponse.json(
-      { error: `Bed ${bedNo} is not a single bed (category: ${bed.bedCategory}). Special assignment requires a single-category bed.` },
+      { error: `Bed ${bedNo} is not allowed (category: ${bed.bedCategory}). Special assignment requires a single or lower bed.` },
       { status: 400 }
     );
   }
