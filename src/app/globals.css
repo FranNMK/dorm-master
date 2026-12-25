@@ -115,3 +115,25 @@ body {
 .print-footer {
   display: none;
 }
+
+/* ── Equalizer loader bars ──────────────────────────────────────────────── */
+/* Slow rise, brief hold at the top, slow fall, then a rest at the bottom. */
+@keyframes equalizer-bounce {
+  0%        { transform: scaleY(0.25); }
+  35%       { transform: scaleY(1); }
+  50%       { transform: scaleY(1); }
+  85%       { transform: scaleY(0.25); }
+  100%      { transform: scaleY(0.25); }
+}
+
+.equalizer-bar {
+  transform-origin: center;
+  transform: scaleY(0.25);
+  animation: equalizer-bounce 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equalizer-bar {
+    animation-duration: 5s;
+  }
+}
