@@ -121,6 +121,36 @@ function fallbackCategory(primary: BedCategory): BedCategory | null {
   return null; // single has no fallback
 }
 
+// ─── Special-student bed rule (FR-15) ────────────────────────────────────────
+
+/**
+ * Bed categories a student may take, in order of preference.
+ * - requiresSingleBed students: `single` first, then `lower_odd`; never `upper_even`.
+ * - Everyone else: `lower_odd` / `upper_even`; never `single`.
+ */
+export function allowedBedCategories(requiresSingleBed: boolean): BedCategory[] {
+  return requiresSingleBed
+    ? [BedCategory.single, BedCategory.lower_odd]
+    : [BedCategory.lower_odd, BedCategory.upper_even];
+}
+
+/** True if a student with the given flag may be placed on a bed of this category. */
+export function isBedCategoryAllowed(
+  requiresSingleBed: boolean,
+  bedCategory: BedCategory
+): boolean {
+  return allowedBedCategories(requiresSingleBed).includes(bedCategory);
+}
+
+/** Sort rank for a category in a student's preference order (lower = preferred). */
+export function bedCategoryPreference(
+  requiresSingleBed: boolean,
+  bedCategory: BedCategory
+): number {
+  const idx = allowedBedCategories(requiresSingleBed).indexOf(bedCategory);
+  return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+}
+
 // ─── Stream-separation repair pass (FR-17) ───────────────────────────────────
 
 function repairStreamViolations(

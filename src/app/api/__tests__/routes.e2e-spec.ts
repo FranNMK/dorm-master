@@ -77,6 +77,8 @@ import { POST as demotePOST } from "@/app/api/admin/demote/route";
 import { POST as archivePOST } from "@/app/api/admin/archive/route";
 import { POST as previewPOST } from "@/app/api/allocation/bulk/preview/route";
 import { POST as commitPOST } from "@/app/api/allocation/bulk/commit/route";
+import { POST as allocationPOST } from "@/app/api/allocation/route";
+import { POST as specialPOST } from "@/app/api/allocation/special/route";
 import { GET as studentsGET } from "@/app/api/students/route";
 import { GET as studentByIdGET, PATCH as studentByIdPATCH } from "@/app/api/students/[id]/route";
 import { GET as reportGET } from "@/app/api/reports/[report]/route";
@@ -427,6 +429,72 @@ describe("API Route Handlers (e2e-spec)", () => {
         params: { id: "DEMO-0099" },
       });
       expect(res.status).toBe(403);
+    });
+  });
+
+  // ── 6b. FR-15 special-student bed rule ───────────────────────────────────
+  describe("FR-15 special-student bed rule", () => {
+    const bedOf = (bedNo: string, bedCategory: BedCategory) => ({
+      bedNo,
+      dormCode: "DEMO_NORTH",
+      bedCategory,
+      isOccupied: false,
+      bedStatus: BedStatus.ok,
+    });
+    const studentOf = (requiresSingleBed: boolean) => ({
+      stAdmNo: "DEMO-0005",
+      stName: "Demo Student 0005",
+      status: "active",
+      requiresSingleBed,
+    });
+    const body = { stAdmNo: "DEMO-0005", bedNo: "DN-001", yearId: 1 };
+
+    beforeEach(() => {
+      mockGetSession.mockResolvedValue(ADMIN_SESSION);
+      mockPrisma.bedsAssignment.findFirst.mockResolvedValue(null);
+      mockPrisma.bedsAssignment.create.mockResolvedValue({ id: 1 });
+      mockPrisma.bed.update.mockResolvedValue({});
+      mockPrisma.auditLog.create.mockResolvedValue({ id: 1 });
+    });
+
+    it.each([
+      ["POST /api/allocation", allocationPOST, "http://localhost/api/allocation"],
+      ["POST /api/allocation/special", specialPOST, "http://localhost/api/allocation/special"],
+    ])("%s accepts single and lower_odd beds for a flagged student", async (_n, handler, url) => {
+      mockPrisma.student.findUnique.mockResolvedValue(studentOf(true));
+      for (const cat of [BedCategory.single, BedCategory.lower_odd]) {
+        mockPrisma.bed.findUnique.mockResolvedValue(bedOf("DN-001", cat));
+        const res = await handler(jsonReq(url, "POST", body));
+        expect(res.status).toBe(201);
+      }
+    });
+
+    it.each([
+      ["POST /api/allocation", allocationPOST, "http://localhost/api/allocation"],
+      ["POST /api/allocation/special", specialPOST, "http://localhost/api/allocation/special"],
+    ])("%s rejects upper_even beds for a flagged student", async (_n, handler, url) => {
+      mockPrisma.student.findUnique.mockResolvedValue(studentOf(true));
+      mockPrisma.bed.findUnique.mockResolvedValue(bedOf("DN-001", BedCategory.upper_even));
+      const res = await handler(jsonReq(url, "POST", body));
+      expect(res.status).toBe(400);
+      expect(mockPrisma.bedsAssignment.create).not.toHaveBeenCalled();
+    });
+
+    it("POST /api/allocation still rejects a single bed for a non-flagged student", async () => {
+      mockPrisma.student.findUnique.mockResolvedValue(studentOf(false));
+      mockPrisma.bed.findUnique.mockResolvedValue(bedOf("DN-001", BedCategory.single));
+      const res = await allocationPOST(jsonReq("http://localhost/api/allocation", "POST", body));
+      expect(res.status).toBe(400);
+      expect(mockPrisma.bedsAssignment.create).not.toHaveBeenCalled();
+    });
+
+    it("POST /api/allocation still accepts lower and upper beds for a non-flagged student", async () => {
+      mockPrisma.student.findUnique.mockResolvedValue(studentOf(false));
+      for (const cat of [BedCategory.lower_odd, BedCategory.upper_even]) {
+        mockPrisma.bed.findUnique.mockResolvedValue(bedOf("DN-001", cat));
+        const res = await allocationPOST(jsonReq("http://localhost/api/allocation", "POST", body));
+        expect(res.status).toBe(201);
+      }
     });
   });
 

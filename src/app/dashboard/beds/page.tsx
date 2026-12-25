@@ -1,9 +1,19 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { EntityTable, type Column } from "@/components/ui/EntityTable";
 import { Pagination } from "@/components/ui/Pagination";
+import {
+  isAnyRowDirty,
+  useUnsavedChangesWarning,
+  saveDraft,
+  loadDraft,
+  hasDraft,
+  clearDraft,
+  blockNavigationIfUnsaved,
+} from "@/lib/unsaved-changes";
+import { planBulkBeds } from "@/lib/bed-plan";
 
 interface Dorm { dormCode: string; dName: string }
 interface Cube { cubeId: number; dormCode: string; location: string }
@@ -119,8 +129,38 @@ function BedForm({
     </form>
   );
 }
+// ── Mass-add beds form ─────────────────────────────────────────────────────
 
-// ── Bulk-bed form ──────────────────────────────────────────────────────────
+const MAX_BULK_ROWS = 10;
+const BULK_DRAFT_KEY = "beds-bulk";
+
+interface BulkBedRow {
+  dormCode: string;
+  cubeId: string;
+  count: string;
+  prefix: string;
+  /** Once true the prefix is no longer auto-defaulted from the dorm name. */
+  prefixEdited: boolean;
+  singleOnly: boolean;
+}
+type BulkField = "dormCode" | "cubeId" | "count" | "prefix";
+type BulkRowErrors = Record<number, Partial<Record<BulkField, string>>>;
+
+const emptyRow = (): BulkBedRow => ({
+  dormCode: "", cubeId: "", count: "", prefix: "", prefixEdited: false, singleOnly: false,
+});
+
+/** First 3 letters of the dorm name, uppercase. */
+const defaultPrefix = (dName: string) => dName.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+
+/** Only fields the user actually filled in count as dirty (an auto-filled prefix does not). */
+const dirtyView = (r: BulkBedRow): Record<string, unknown> => ({
+  dormCode: r.dormCode,
+  cubeId: r.cubeId,
+  count: r.count,
+  prefix: r.prefixEdited ? r.prefix : "",
+  singleOnly: r.singleOnly ? "1" : "",
+});
 
 function BulkBedForm({
   dorms,
@@ -131,133 +171,281 @@ function BulkBedForm({
   onSuccess: (count: number) => void;
   onCancel: () => void;
 }) {
-  const [dormCode, setDormCode] = useState("");
-  const [cubeId, setCubeId] = useState("");
-  const [cubes, setCubes] = useState<Cube[]>([]);
-  const [count, setCount] = useState("10");
-  const [prefix, setPrefix] = useState("A");
+  // Rows are restored if the user switched to another tab and came back.
+  const [rows, setRows] = useState<BulkBedRow[]>(() => loadDraft<BulkBedRow[]>(BULK_DRAFT_KEY) ?? [emptyRow()]);
+  const [rowErrors, setRowErrors] = useState<BulkRowErrors>({});
+  const [cubesByDorm, setCubesByDorm] = useState<Record<string, Cube[]>>({});
+  const [cubeCounts, setCubeCounts] = useState<Record<number, number>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string[]>([]);
+  const requestedDorms = useRef(new Set<string>());
+  const requestedCubes = useRef(new Set<number>());
 
-  // Load cubes when dorm changes
-  useEffect(() => {
-    if (!dormCode) { setCubes([]); setCubeId(""); return; }
-    fetch(`/api/cubes?dormCode=${dormCode}&limit=200`)
-      .then((r) => r.json())
-      .then((d) => setCubes(d.cubes ?? d))
-      .catch(() => {});
-  }, [dormCode]);
+  const dirty = isAnyRowDirty(rows.map(dirtyView));
+  const confirmDiscard = useUnsavedChangesWarning(dirty);
 
-  // Live preview of bed numbers
+  // Keep the draft in memory so leaving this tab does not lose the rows.
+  useEffect(() => { saveDraft(BULK_DRAFT_KEY, rows, dirty); }, [rows, dirty]);
+
+  // Load cubes for every dorm used by a row (also covers restored drafts).
+  const dormKey = rows.map((r) => r.dormCode).join(",");
   useEffect(() => {
-    const n = parseInt(count);
-    const p = prefix.trim().toUpperCase();
-    if (!p || isNaN(n) || n < 1) { setPreview([]); return; }
-    const shown = Math.min(n, 5);
-    const names = Array.from({ length: shown }, (_, i) =>
-      `${p}-${String(i + 1).padStart(3, "0")}`
-    );
-    if (n > shown) names.push(`… up to ${p}-${String(n).padStart(3, "0")}`);
-    setPreview(names);
-  }, [count, prefix]);
+    for (const code of dormKey.split(",")) {
+      if (!code || requestedDorms.current.has(code)) continue;
+      requestedDorms.current.add(code);
+      fetch(`/api/cubes?dormCode=${encodeURIComponent(code)}&limit=200`)
+        .then((r) => r.json())
+        .then((d) => setCubesByDorm((m) => ({ ...m, [code]: d.cubes ?? d })))
+        .catch(() => { requestedDorms.current.delete(code); });
+    }
+  }, [dormKey]);
+
+  // Existing bed count per selected cube, needed for the category preview.
+  const cubeKey = rows.map((r) => r.cubeId).join(",");
+  useEffect(() => {
+    for (const raw of cubeKey.split(",")) {
+      const id = Number(raw);
+      if (!raw || !Number.isInteger(id) || requestedCubes.current.has(id)) continue;
+      requestedCubes.current.add(id);
+      fetch(`/api/beds?cubeId=${id}&limit=1`)
+        .then((r) => r.json())
+        .then((d) => setCubeCounts((m) => ({ ...m, [id]: d.total ?? 0 })))
+        .catch(() => { requestedCubes.current.delete(id); });
+    }
+  }, [cubeKey]);
+
+  function clearCellError(index: number, key: BulkField) {
+    setRowErrors((errs) => {
+      if (!errs[index]?.[key]) return errs;
+      const next = { ...errs, [index]: { ...errs[index] } };
+      delete next[index][key];
+      return next;
+    });
+  }
+
+  function patchRow(index: number, patch: Partial<BulkBedRow>) {
+    setRows((rs) => rs.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+    setError(null);
+  }
+
+  function setDorm(index: number, dormCode: string) {
+    const dorm = dorms.find((d) => d.dormCode === dormCode);
+    setRows((rs) => rs.map((r, i) => {
+      if (i !== index) return r;
+      // Default the prefix from the dorm name until the user edits it.
+      const prefix = r.prefixEdited ? r.prefix : dorm ? defaultPrefix(dorm.dName) : "";
+      return { ...r, dormCode, cubeId: "", prefix };
+    }));
+    clearCellError(index, "dormCode");
+    clearCellError(index, "cubeId");
+    setError(null);
+  }
+
+  function addRow() {
+    setRows((rs) => (rs.length < MAX_BULK_ROWS ? [...rs, emptyRow()] : rs));
+  }
+
+  function removeRow(index: number) {
+    setRows((rs) => (rs.length > 1 ? rs.filter((_, i) => i !== index) : rs));
+    setRowErrors({});
+    setError(null);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const n = parseInt(count);
-    if (!dormCode) { setError("Select a dorm"); return; }
-    if (!cubeId) { setError("Select a cube"); return; }
-    if (!prefix.trim()) { setError("Prefix is required"); return; }
-    if (isNaN(n) || n < 1 || n > 200) { setError("Count must be between 1 and 200"); return; }
+    const errs: BulkRowErrors = {};
+    rows.forEach((r, i) => {
+      const rowErr: Partial<Record<BulkField, string>> = {};
+      if (!r.dormCode) rowErr.dormCode = "Select a dorm";
+      if (!r.cubeId) rowErr.cubeId = "Select a cube";
+      const n = Number(r.count);
+      if (!r.count.trim()) rowErr.count = "Required";
+      else if (!Number.isInteger(n) || n < 1 || n > 200) rowErr.count = "1–200";
+      if (!r.prefix.trim()) rowErr.prefix = "Required";
+      if (Object.keys(rowErr).length) errs[i] = rowErr;
+    });
+    if (Object.keys(errs).length) {
+      setRowErrors(errs);
+      setError("Fix the highlighted rows. Nothing was saved.");
+      return;
+    }
+
     setSaving(true);
-    setError(null);
+    setRowErrors({});
     try {
-      const res = await fetch("/api/beds/bulk", {
+      const res = await fetch("/api/beds/bulk-multi", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dormCode, cubeId: Number(cubeId), count: n, prefix: prefix.trim() }),
+        body: JSON.stringify({
+          rows: rows.map((r) => ({
+            dormCode: r.dormCode,
+            cubeId: Number(r.cubeId),
+            count: Number(r.count),
+            prefix: r.prefix.trim(),
+            singleOnly: r.singleOnly,
+          })),
+        }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error ?? "Error"); return; }
+      if (!res.ok) {
+        const mapped: BulkRowErrors = {};
+        for (const re of (data.rowErrors ?? []) as { index: number; field: BulkField; message: string }[]) {
+          mapped[re.index] = { ...mapped[re.index], [re.field]: re.message };
+        }
+        for (const issue of (data.issues ?? []) as { path: string; message: string }[]) {
+          const m = /^rows\.(\d+)\.(\w+)$/.exec(issue.path);
+          if (m) mapped[Number(m[1])] = { ...mapped[Number(m[1])], [m[2]]: issue.message };
+        }
+        setRowErrors(mapped);
+        setError(`${data.error ?? "Error"}. Nothing was saved.`);
+        return;
+      }
+      clearDraft(BULK_DRAFT_KEY);
       onSuccess(data.created);
     } catch { setError("Network error"); } finally { setSaving(false); }
   }
 
-  const fieldCls = "w-full border border-primary/20 rounded-sm px-3 py-1.5 text-sm bg-neutral focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  // Live preview: same planner as the server (numbers assume no existing beds with the prefix).
+  const preview = useMemo(() => {
+    const usable = rows
+      .map((r, index) => ({ r, index }))
+      .filter(({ r }) => {
+        const n = Number(r.count);
+        return r.cubeId && r.prefix.trim() && Number.isInteger(n) && n >= 1 && n <= 200
+          && cubeCounts[Number(r.cubeId)] !== undefined;
+      });
+    const plans = planBulkBeds(
+      usable.map(({ r }) => ({
+        cubeId: Number(r.cubeId), prefix: r.prefix, count: Number(r.count), singleOnly: r.singleOnly,
+      })),
+      cubeCounts,
+      {},
+    );
+    return usable.map(({ index }, k) => {
+      const beds = plans[k];
+      const tally = (c: string) => beds.filter((b) => b.bedCategory === c).length;
+      const range = beds.length > 1 ? `${beds[0].bedNo} … ${beds[beds.length - 1].bedNo}` : beds[0].bedNo;
+      return {
+        index,
+        range,
+        lower: tally("lower_odd"),
+        upper: tally("upper_even"),
+        single: tally("single"),
+      };
+    });
+  }, [rows, cubeCounts]);
+
+  const inputCls = (err?: string) =>
+    `w-full border rounded-sm px-2 py-1.5 text-sm bg-neutral focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${err ? "border-red-400" : "border-primary/20"}`;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 max-w-lg">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {error && <div className="text-sm text-red-600 border border-red-300 bg-red-50 px-3 py-2 rounded-sm">{error}</div>}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-sm font-medium text-neutral-text mb-1">Dorm <span className="text-accent">*</span></label>
-          <select value={dormCode} onChange={(e) => { setDormCode(e.target.value); setCubeId(""); setError(null); }} className={fieldCls}>
-            <option value="">Select dorm…</option>
-            {dorms.map((d) => <option key={d.dormCode} value={d.dormCode}>{d.dName} ({d.dormCode})</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-text mb-1">Cube <span className="text-accent">*</span></label>
-          <select value={cubeId} onChange={(e) => { setCubeId(e.target.value); setError(null); }}
-            disabled={!dormCode} className={`${fieldCls} ${!dormCode ? "opacity-40" : ""}`}>
-            <option value="">{dormCode ? "Select cube…" : "Select a dorm first"}</option>
-            {cubes.map((c) => <option key={c.cubeId} value={c.cubeId}>#{c.cubeId} — {c.location}</option>)}
-          </select>
-          {dormCode && cubes.length === 0 && (
-            <p className="text-xs text-amber-600 mt-1">No cubes in this dorm yet.</p>
-          )}
-        </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[820px]">
+          <thead>
+            <tr className="text-left text-xs text-neutral-text/60">
+              <th className="w-8 pb-1 font-medium">#</th>
+              <th className="pb-1 pr-2 font-medium">Dorm<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium">Cube<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-24">No. of beds<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-28">Prefix<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-28">Single beds only</th>
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const re = rowErrors[i] ?? {};
+              const cubes = cubesByDorm[r.dormCode] ?? [];
+              return (
+                <tr key={i} className="align-top">
+                  <td className="py-1 pr-2 text-xs text-neutral-text/50">{i + 1}</td>
+                  <td className="py-1 pr-2">
+                    <select value={r.dormCode} onChange={(e) => setDorm(i, e.target.value)}
+                      aria-label={`dorm row ${i + 1}`} className={inputCls(re.dormCode)}>
+                      <option value="">Select dorm…</option>
+                      {dorms.map((d) => <option key={d.dormCode} value={d.dormCode}>{d.dName} ({d.dormCode})</option>)}
+                    </select>
+                    {re.dormCode && <p className="text-xs text-red-600 mt-0.5">{re.dormCode}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <select value={r.cubeId} onChange={(e) => { patchRow(i, { cubeId: e.target.value }); clearCellError(i, "cubeId"); }}
+                      disabled={!r.dormCode} aria-label={`cube row ${i + 1}`}
+                      className={`${inputCls(re.cubeId)} ${!r.dormCode ? "opacity-40" : ""}`}>
+                      <option value="">{r.dormCode ? "Select cube…" : "Select a dorm first"}</option>
+                      {cubes.map((c) => <option key={c.cubeId} value={c.cubeId}>#{c.cubeId} — {c.location}</option>)}
+                    </select>
+                    {r.dormCode && cubesByDorm[r.dormCode] && cubes.length === 0 && (
+                      <p className="text-xs text-amber-600 mt-0.5">No cubes in this dorm yet.</p>
+                    )}
+                    {re.cubeId && <p className="text-xs text-red-600 mt-0.5">{re.cubeId}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input type="number" min={1} max={200} value={r.count}
+                      onChange={(e) => { patchRow(i, { count: e.target.value }); clearCellError(i, "count"); }}
+                      aria-label={`count row ${i + 1}`} placeholder="10" className={inputCls(re.count)} />
+                    {re.count && <p className="text-xs text-red-600 mt-0.5">{re.count}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input value={r.prefix} maxLength={10}
+                      onChange={(e) => { patchRow(i, { prefix: e.target.value, prefixEdited: true }); clearCellError(i, "prefix"); }}
+                      aria-label={`prefix row ${i + 1}`} placeholder="SIM" className={inputCls(re.prefix)} />
+                    {re.prefix && <p className="text-xs text-red-600 mt-0.5">{re.prefix}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <label className="flex items-center gap-1.5 py-1.5 text-xs">
+                      <input type="checkbox" checked={r.singleOnly}
+                        onChange={(e) => patchRow(i, { singleOnly: e.target.checked })}
+                        aria-label={`single only row ${i + 1}`} />
+                      Single only
+                    </label>
+                  </td>
+                  <td className="py-1">
+                    <button type="button" onClick={() => removeRow(i)} disabled={rows.length <= 1}
+                      aria-label={`Remove row ${i + 1}`}
+                      className="text-red-600 hover:text-red-800 disabled:opacity-30 disabled:cursor-not-allowed px-1.5 py-1">✕</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-sm font-medium text-neutral-text mb-1">
-            Number of beds <span className="text-accent">*</span>
-          </label>
-          <input type="number" min={1} max={200} value={count}
-            onChange={(e) => { setCount(e.target.value); setError(null); }} className={fieldCls} />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-text mb-1">
-            Bed number prefix <span className="text-accent">*</span>
-          </label>
-          <input type="text" value={prefix} maxLength={10}
-            onChange={(e) => { setPrefix(e.target.value); setError(null); }}
-            placeholder="e.g. A"
-            className={fieldCls} />
-          <p className="text-xs text-neutral-text/40 mt-1">Beds named: PREFIX-001, PREFIX-002…</p>
-        </div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={addRow} disabled={rows.length >= MAX_BULK_ROWS}
+          className="text-sm border border-primary/20 text-primary px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">+ Add row</button>
+        <span className="text-xs text-neutral-text/50">{rows.length} of {MAX_BULK_ROWS} rows</span>
       </div>
 
       {/* Live preview */}
       {preview.length > 0 && (
-        <div className="bg-primary/5 border border-primary/15 rounded-sm px-3 py-2">
-          <p className="text-xs font-medium text-primary mb-1">Will create:</p>
-          <div className="flex flex-wrap gap-1.5">
-            {preview.map((name, i) => (
-              <span key={i} className="text-xs bg-neutral border border-primary/15 text-primary px-2 py-0.5 rounded-sm font-mono">
-                {name}
-              </span>
-            ))}
-          </div>
+        <div className="bg-primary/5 border border-primary/15 rounded-sm px-3 py-2 space-y-1">
+          <p className="text-xs font-medium text-primary">Preview</p>
+          {preview.map((p) => (
+            <p key={p.index} className="text-xs text-neutral-text/80">
+              <span className="text-neutral-text/50">Row {p.index + 1}:</span>{" "}
+              <span className="font-mono">{p.range}</span>
+              {" · "}{p.lower} lower, {p.upper} upper, {p.single} single
+            </p>
+          ))}
+          <p className="text-xs text-neutral-text/40">
+            Categories follow each cube&apos;s total after adding. Bed numbers continue after the highest existing number for the prefix.
+          </p>
         </div>
       )}
 
       <div className="flex gap-3 pt-1">
-        <button
-          type="submit"
-          disabled={saving}
-          className="bg-primary text-neutral text-sm font-semibold px-5 py-2 rounded-sm hover:bg-primary/90 transition-colors disabled:opacity-50 flex items-center gap-2"
-        >
-          {saving && <span className="inline-block w-3.5 h-3.5 border-2 border-neutral/30 border-t-neutral rounded-full animate-spin" />}
-          {saving ? "Creating…" : `Create ${count || "N"} Beds`}
+        <button type="submit" disabled={saving} className="bg-primary text-neutral text-sm font-semibold px-5 py-2 rounded-sm hover:bg-primary/90 transition-colors disabled:opacity-50">
+          {saving ? "Saving…" : `Save ${rows.length} Row${rows.length !== 1 ? "s" : ""}`}
         </button>
-        <button type="button" onClick={onCancel} className="text-sm border border-primary/15 px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors">Cancel</button>
+        <button type="button" onClick={() => { if (confirmDiscard()) { clearDraft(BULK_DRAFT_KEY); onCancel(); } }} className="text-sm border border-primary/15 px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors">Cancel</button>
       </div>
     </form>
   );
 }
+
+
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
@@ -292,6 +480,10 @@ export default function BedsPage() {
   }, [filterDorm, filterStatus, filterOccupied, page]);
 
   useEffect(() => { load(); }, [load]);
+  // Re-open the mass-add panel if the user left with unsaved rows.
+  useEffect(() => { if (hasDraft(BULK_DRAFT_KEY)) setPanel({ mode: "bulk" }); }, []);
+
+
 
   const COLUMNS: Column<Bed>[] = [
     { key: "bedNo", label: "Bed No.", render: (b) => <span className="font-mono text-xs font-medium">{b.bedNo}</span> },
@@ -336,13 +528,13 @@ export default function BedsPage() {
           <p className="text-xs text-neutral-text/50 mt-0.5">Manage beds, repair status, and view occupancy</p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <button onClick={() => router.push("/dashboard/dorms")} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">← Dorms</button>
-          <button onClick={() => router.push("/dashboard/cubes")} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Cubes</button>
+          <button onClick={() => { if (!blockNavigationIfUnsaved()) router.push("/dashboard/dorms"); }} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">← Dorms</button>
+          <button onClick={() => { if (!blockNavigationIfUnsaved()) router.push("/dashboard/cubes"); }} className="border border-primary/20 text-primary text-sm px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors">Cubes</button>
           <button
             onClick={() => { setPanel({ mode: "bulk" }); setSuccessMsg(null); }}
             className="bg-primary/10 text-primary text-sm font-semibold px-4 py-1.5 rounded-sm hover:bg-primary/20 transition-colors border border-primary/20"
           >
-            ⚡ Bulk Add Beds
+            ⚡ Mass Add Beds
           </button>
           <button onClick={() => { setPanel({ mode: "create" }); setSuccessMsg(null); }} className="bg-accent text-primary text-sm font-semibold px-4 py-1.5 rounded-sm hover:bg-accent/90 transition-colors">+ Add Bed</button>
         </div>
@@ -382,7 +574,7 @@ export default function BedsPage() {
         <div className="border border-primary/15 bg-primary/5 rounded-sm p-5 mb-6">
           <h2 className="text-sm font-semibold text-primary mb-4">
             {panel.mode === "bulk"
-              ? "Bulk Add Beds"
+              ? "Mass Add Beds"
               : panel.mode === "create"
               ? "Add New Bed"
               : `Edit Bed ${panel.bed?.bedNo}`}

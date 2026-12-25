@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { EmptyState, LoadingRows, LoadingCards } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+import { ConfirmModal } from "@/components/allocation/ConfirmModal";
+import type { ReassignProposal } from "@/lib/reassign";
 
 const CATEGORY_LABEL: Record<string, string> = {
   lower_odd: "Lower/Odd",
@@ -196,6 +198,20 @@ export default function AllocationPage() {
   const [dorms, setDorms] = useState<Dorm[]>([]);
   const [panel, setPanel] = useState<{ mode: "assign" | "reassign"; allocation?: Allocation } | null>(null);
   const [unassigning, setUnassigning] = useState<number | null>(null);
+  // Bulk selection: assignIds ticked on the CURRENT page only (reset on page/filter change)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState<"selected" | "all" | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Bulk re-assign: target dorm -> proposals (from the preview API) -> confirm
+  const [reOpen, setReOpen] = useState(false);
+  const [reDorm, setReDorm] = useState("");
+  const [reOverrides, setReOverrides] = useState<Record<number, string>>({});
+  const [reProposals, setReProposals] = useState<ReassignProposal[]>([]);
+  const [reLoading, setReLoading] = useState(false);
+  const [reBusy, setReBusy] = useState(false);
+  const [reError, setReError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -225,6 +241,131 @@ export default function AllocationPage() {
   }, [filterDorm, filterClass, filterYear, page]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Selection never survives a page or filter change
+  useEffect(() => { setSelectedIds(new Set()); }, [filterDorm, filterClass, filterYear, page]);
+
+  const allOnPageSelected = allocations.length > 0 && allocations.every((a) => selectedIds.has(a.assignId));
+
+  function toggleOne(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelectedIds(allOnPageSelected ? new Set() : new Set(allocations.map((a) => a.assignId)));
+  }
+
+  const selectedAllocations = allocations.filter((a) => selectedIds.has(a.assignId));
+
+  // Re-propose beds whenever the target dorm or a per-row override changes.
+  useEffect(() => {
+    if (!reOpen || !reDorm) { setReProposals([]); return; }
+    let cancelled = false;
+    setReLoading(true);
+    setReError(null);
+    fetch("/api/allocation/bulk-reassign/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        assignIds: Array.from(selectedIds),
+        targetDormCode: reDorm,
+        overrides: reOverrides,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) { setReError(data.error ?? "Error"); setReProposals([]); return; }
+        setReProposals(data.proposals ?? []);
+      })
+      .catch(() => { if (!cancelled) setReError("Network error"); })
+      .finally(() => { if (!cancelled) setReLoading(false); });
+    return () => { cancelled = true; };
+  }, [reOpen, reDorm, reOverrides, selectedIds]);
+
+  function openReassign() {
+    setReDorm("");
+    setReOverrides({});
+    setReProposals([]);
+    setReError(null);
+    setReOpen(true);
+  }
+
+  function closeReassign() {
+    setReOpen(false);
+    setReOverrides({});
+    setReProposals([]);
+  }
+
+  const reBlocking = reProposals.filter((p) => !p.bedNo);
+  const reCanConfirm = !!reDorm && !reLoading && reProposals.length > 0 && reBlocking.length === 0;
+
+  async function handleBulkReassign() {
+    setReBusy(true);
+    setReError(null);
+    try {
+      const res = await fetch("/api/allocation/bulk-reassign/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetDormCode: reDorm,
+          moves: reProposals.map((p) => ({ assignId: p.assignId, bedNo: p.bedNo })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const detail = (data.conflicts ?? []).join("; ");
+        setReError(`${data.error ?? "Error"}${detail ? `: ${detail}` : ""}`);
+        return;
+      }
+      const conflictCount = (data.conflicts ?? []).length;
+      setNotice(
+        `${data.reassigned} student${data.reassigned !== 1 ? "s" : ""} re-assigned to ${dorms.find((d) => d.dormCode === reDorm)?.dName ?? reDorm}` +
+        (conflictCount ? `; ${conflictCount} skipped: ${(data.conflicts as string[]).join("; ")}` : ".")
+      );
+      closeReassign();
+      setSelectedIds(new Set());
+      if (page !== 1) setPage(1); else load();
+    } catch { setReError("Network error"); } finally { setReBusy(false); }
+  }
+
+  async function handleBulkUnassign() {
+    if (!bulkConfirm) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      const payload =
+        bulkConfirm === "selected"
+          ? { assignIds: selectedAllocations.map((a) => a.assignId) }
+          : {
+              all: true,
+              filters: {
+                ...(filterDorm ? { dormCode: filterDorm } : {}),
+                ...(filterClass ? { class: filterClass } : {}),
+                ...(filterYear ? { yearId: Number(filterYear) } : {}),
+              },
+            };
+      const res = await fetch("/api/allocation/bulk-unassign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) { setBulkError(data.error ?? "Error"); return; }
+      const skippedCount = (data.skipped ?? []).length;
+      setNotice(
+        `${data.unassigned} student${data.unassigned !== 1 ? "s" : ""} un-assigned` +
+        (skippedCount ? `; ${skippedCount} skipped (already closed, not found, or outside your dorm scope).` : ".")
+      );
+      setBulkConfirm(null);
+      setSelectedIds(new Set());
+      if (page !== 1) setPage(1); else load();
+    } catch { setBulkError("Network error"); } finally { setBulkBusy(false); }
+  }
 
   async function handleUnassign(a: Allocation) {
     if (!confirm(`Un-assign ${a.student.stName} from bed ${a.bed.bedNo}? This will free the bed.`)) return;
@@ -283,6 +424,12 @@ export default function AllocationPage() {
         </div>
       )}
 
+      {notice && (
+        <div className="border border-green-300 bg-green-50 text-green-800 text-sm px-4 py-3 rounded-sm mb-4">
+          {notice} <button onClick={() => setNotice(null)} className="ml-2 underline">Dismiss</button>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-wrap gap-2 mb-4">
         <select value={filterDorm} onChange={(e) => setFilterDorm(e.target.value)}
@@ -305,6 +452,150 @@ export default function AllocationPage() {
         </span>
       </div>
 
+      {/* ── Bulk action bar ─────────────────────────────────────── */}
+      {!loading && allocations.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 border border-primary/15 bg-primary/5 rounded-sm px-3 py-2">
+          <span className="text-xs text-neutral-text/70 mr-auto">
+            {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Tick rows to un-assign several students at once"}
+          </span>
+          <button
+            onClick={openReassign}
+            disabled={selectedIds.size === 0}
+            className="text-xs border border-primary/20 text-primary px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+            Re-assign selected ({selectedIds.size})
+          </button>
+          <button
+            onClick={() => { setBulkError(null); setBulkConfirm("selected"); }}
+            disabled={selectedIds.size === 0}
+            className="text-xs border border-red-200 text-red-600 px-3 py-1.5 rounded-sm hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+            Unassign selected ({selectedIds.size})
+          </button>
+          <button
+            onClick={() => { setBulkError(null); setBulkConfirm("all"); }}
+            disabled={total === 0}
+            className="text-xs bg-red-600 text-white px-3 py-1.5 rounded-sm hover:bg-red-700 transition-colors disabled:opacity-40">
+            Unassign all ({total})
+          </button>
+        </div>
+      )}
+
+      {reOpen && (
+        <ConfirmModal
+          wide
+          title="Re-assign selected students"
+          message="Choose one target dorm. Each student keeps their bed type (lower/upper) unless you change it. Special students only get single or lower beds."
+          confirmLabel={`Re-assign ${reProposals.length || selectedIds.size}`}
+          busyLabel="Re-assigning…"
+          busy={reBusy}
+          confirmDisabled={!reCanConfirm}
+          error={reError}
+          onConfirm={handleBulkReassign}
+          onCancel={closeReassign}
+        >
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-neutral-text mb-1">
+              Target dorm <span className="text-accent">*</span>
+            </label>
+            <select
+              value={reDorm}
+              onChange={(e) => { setReDorm(e.target.value); setReOverrides({}); }}
+              className="w-full border border-primary/20 rounded-sm px-3 py-1.5 text-sm bg-neutral focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <option value="">Select a dorm…</option>
+              {dorms.map((d) => <option key={d.dormCode} value={d.dormCode}>{d.dName}</option>)}
+            </select>
+          </div>
+
+          {reDorm && (
+            <div className="mb-4 border border-primary/15 rounded-sm overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-primary/5 text-xs text-neutral-text/60">
+                  <tr>
+                    <th className="text-left px-3 py-2">Student</th>
+                    <th className="text-left px-3 py-2">Current</th>
+                    <th className="text-left px-3 py-2">Bed type</th>
+                    <th className="text-left px-3 py-2">Proposed bed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reLoading && reProposals.length === 0 ? (
+                    <tr><td colSpan={4} className="px-3 py-3 text-neutral-text/50">Finding beds…</td></tr>
+                  ) : (
+                    reProposals.map((p) => {
+                      const current = selectedAllocations.find((a) => a.assignId === p.assignId);
+                      return (
+                        <tr key={p.assignId} className="border-t border-primary/10 align-top">
+                          <td className="px-3 py-2">
+                            <span className="font-medium text-primary">{p.stName}</span>
+                            <span className="block font-mono text-xs text-neutral-text/50">{p.stAdmNo}</span>
+                            {p.requiresSingleBed && (
+                              <span className="inline-block mt-0.5 text-[10px] bg-accent/20 text-primary px-1.5 rounded-sm">Special</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-xs text-neutral-text/70">
+                            {current ? `${current.bed.bedNo} (${CATEGORY_LABEL[current.bed.bedCategory] ?? current.bed.bedCategory})` : "—"}
+                          </td>
+                          <td className="px-3 py-2">
+                            <select
+                              aria-label={`Bed type for ${p.stName}`}
+                              value={p.category}
+                              onChange={(e) => setReOverrides((o) => ({ ...o, [p.assignId]: e.target.value }))}
+                              disabled={reLoading}
+                              className="border border-primary/20 rounded-sm px-2 py-1 text-xs bg-neutral"
+                            >
+                              {p.allowedCategories.map((c) => (
+                                <option key={c} value={c}>{CATEGORY_LABEL[c] ?? c}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-3 py-2">
+                            {p.bedNo ? (
+                              <span className="font-mono text-xs">{p.bedNo}</span>
+                            ) : p.reason === "same_dorm" ? (
+                              <span className="text-xs text-red-600">Already in this dorm — untick this student</span>
+                            ) : (
+                              <span className="text-xs text-red-600">No vacant {CATEGORY_LABEL[p.category] ?? p.category} bed — change the type or untick</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {reBlocking.length > 0 && (
+            <p className="text-xs text-red-600 mb-4">
+              {reBlocking.length} student{reBlocking.length !== 1 ? "s" : ""} cannot be placed yet. Change their bed type, choose another dorm, or close this and untick them.
+            </p>
+          )}
+        </ConfirmModal>
+      )}
+
+      {bulkConfirm && (
+        <ConfirmModal
+          title={bulkConfirm === "selected" ? "Un-assign selected students?" : "Un-assign ALL matching allocations?"}
+          message={
+            bulkConfirm === "selected"
+              ? `${selectedAllocations.length} student${selectedAllocations.length !== 1 ? "s" : ""} will be un-assigned and their beds freed. History is kept.`
+              : `All ${total} active allocation${total !== 1 ? "s" : ""} matching the current filters (` +
+                `${filterDorm ? `dorm ${filterDorm}` : "all dorms"}, ${filterClass || "all classes"}, ` +
+                `${filterYear ? (years.find((y) => String(y.yearId) === filterYear)?.label ?? filterYear) : "all years"}) ` +
+                `will be un-assigned and their beds freed, across all pages. History is kept.`
+          }
+          items={bulkConfirm === "selected" ? selectedAllocations.map((a) => `${a.student.stName} (${a.student.stAdmNo}) — ${a.bed.bedNo}`) : undefined}
+          confirmLabel={bulkConfirm === "selected" ? `Un-assign ${selectedAllocations.length}` : `Un-assign all ${total}`}
+          busyLabel="Un-assigning…"
+          destructive
+          busy={bulkBusy}
+          error={bulkError}
+          onConfirm={handleBulkUnassign}
+          onCancel={() => setBulkConfirm(null)}
+        />
+      )}
+
       {/* ── Top pagination ──────────────────────────────────────── */}
       <Pagination
         page={page}
@@ -319,6 +610,11 @@ export default function AllocationPage() {
         <table className="w-full text-sm">
           <thead className="bg-primary text-neutral text-xs uppercase tracking-wide">
             <tr>
+              <th className="px-4 py-2.5 w-8">
+                <input type="checkbox" aria-label="Select all on this page"
+                  checked={allOnPageSelected} onChange={toggleAll}
+                  disabled={loading || allocations.length === 0} />
+              </th>
               <th className="text-left px-4 py-2.5">Student</th>
               <th className="text-left px-4 py-2.5">Adm No.</th>
               <th className="text-left px-4 py-2.5">Class</th>
@@ -332,14 +628,18 @@ export default function AllocationPage() {
           </thead>
           <tbody>
             {loading ? (
-              <LoadingRows cols={9} rows={8} />
+              <LoadingRows cols={10} rows={8} />
             ) : allocations.length === 0 ? (
-              <tr><td colSpan={9}>
+              <tr><td colSpan={10}>
                 <EmptyState icon="🛏️" title="No active allocations" description="Click '+ New Assignment' or 'Bulk Allocate' to assign students." />
               </td></tr>
             ) : (
               allocations.map((a) => (
                 <tr key={a.assignId} className="border-t border-primary/10 hover:bg-primary/5 transition-colors">
+                  <td className="px-4 py-2.5">
+                    <input type="checkbox" aria-label={`Select ${a.student.stName}`}
+                      checked={selectedIds.has(a.assignId)} onChange={() => toggleOne(a.assignId)} />
+                  </td>
                   <td className="px-4 py-2.5 font-medium text-primary">{a.student.stName}</td>
                   <td className="px-4 py-2.5 font-mono text-xs">{a.student.stAdmNo}</td>
                   <td className="px-4 py-2.5">{a.student.cClass} {a.student.stream}</td>
@@ -369,6 +669,12 @@ export default function AllocationPage() {
 
       {/* ── Mobile cards ────────────────────────────────────────── */}
       <div className="md:hidden space-y-3">
+        {!loading && allocations.length > 0 && (
+          <label className="flex items-center gap-2 text-xs text-neutral-text/70 px-1">
+            <input type="checkbox" checked={allOnPageSelected} onChange={toggleAll} />
+            Select all on this page
+          </label>
+        )}
         {loading ? (
           <LoadingCards count={5} />
         ) : allocations.length === 0 ? (
@@ -377,9 +683,13 @@ export default function AllocationPage() {
           allocations.map((a) => (
             <div key={a.assignId} className="border border-primary/15 rounded-sm p-4">
               <div className="flex items-start justify-between mb-2">
-                <div>
-                  <p className="font-semibold text-primary text-sm">{a.student.stName}</p>
-                  <p className="font-mono text-xs text-neutral-text/50">{a.student.stAdmNo}</p>
+                <div className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-1" aria-label={`Select ${a.student.stName}`}
+                    checked={selectedIds.has(a.assignId)} onChange={() => toggleOne(a.assignId)} />
+                  <div>
+                    <p className="font-semibold text-primary text-sm">{a.student.stName}</p>
+                    <p className="font-mono text-xs text-neutral-text/50">{a.student.stAdmNo}</p>
+                  </div>
                 </div>
                 <span className="text-xs text-neutral-text/50 bg-primary/5 px-2 py-0.5 rounded-sm">{a.academicYear.label}</span>
               </div>

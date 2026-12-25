@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ProgressBarProvider } from "@/components/layout/ProgressBarProvider";
+import { SavingProvider } from "@/components/layout/SavingProvider";
 import { brandConfig } from "@/config/brand";
 
 export const metadata: Metadata = {
@@ -37,7 +38,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="font-sans bg-neutral text-neutral-text antialiased">
-        <ProgressBarProvider>{children}</ProgressBarProvider>
+        <ProgressBarProvider>
+          <SavingProvider>{children}</SavingProvider>
+        </ProgressBarProvider>
       </body>
     </html>
   );

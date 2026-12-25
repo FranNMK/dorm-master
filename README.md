@@ -84,8 +84,14 @@ Screenshots are stored under [`docs/screenshots/`](docs/screenshots/) using fict
 - **Roles:** `admin`, `dorm_master` (with optional dorm-code scoping), `unassigned`
 - **Students:** CRUD, 8-4-4 + CBC class support, bulk CSV/Excel upload wizard, bulk delete, year reassignment
 - **Dorms, Cubes & Beds:** Full CRUD, bulk creation, repair tracking, bed categories
+  - **Mass Add Dorms:** 1–8 rows saved at once, all-or-nothing (`POST /api/dorms/bulk`)
+  - **Mass Add Beds:** 1–10 rows (dorm, cube, count, prefix defaulting to the first 3 letters of the dorm name). Beds alternate lower (odd) / upper (even) by position in the cube; if the cube's total is odd the last bed is `single`; "single only" rows add special beds. All-or-nothing (`POST /api/beds/bulk-multi`)
 - **Bed Allocation:** Manual, bulk auto-allocator (stream interleaving, preview-before-commit), Special Bed Assignment for single-bed students
-- **Duty Roster:** Dorm Secretaries, Prefects, Cleaning Areas, Cleaning Groups, mass cleaner assignment
+  - **Special-student bed rule (FR-15):** students flagged `requiresSingleBed` may take `single` beds (preferred) or `lower_odd` beds, never `upper_even`; other students never get `single` beds
+  - **Mass Un-assign:** tick students or "Unassign all" for the current filters, with a confirm dialog (`POST /api/allocation/bulk-unassign`)
+  - **Mass Re-assign:** tick students, pick one target dorm, review proposed beds (lower/upper type kept unless changed per row), then confirm (`POST /api/allocation/bulk-reassign/preview` and `/commit`)
+- **Duty Roster:** Dorm Secretaries, Prefects (including **Mass Assign**: 1–10 rows, partial success with per-row results, `POST /api/prefects/bulk`), Cleaning Areas, Cleaning Groups, mass cleaner assignment
+- **Unsaved-changes protection:** mass-entry forms warn on refresh/close and block switching dashboard tabs until the rows are saved or discarded (`src/lib/unsaved-changes.ts`)
 - **Reports & Export:** 7 report types with print layout and `.xlsx` export
 - **Analytics Dashboard:** KPI cards and charts (Recharts)
 - **Admin Operations:** Academic years, Promote/Demote/Archive, AuditLog viewer, user management, school profile
@@ -228,7 +234,9 @@ npm run test:cov   # With coverage
 - `src/app/api/__tests__/health.e2e-spec.ts` — `GET /api/health`: public access, response shape, env fallbacks, no secrets leaked
 - `src/app/api/__tests__/bulk.e2e-spec.ts` — `POST /api/students/bulk`: auth, duplicates, tenant scoping, body `schoolId` ignored
 - `src/app/api/__tests__/bulk-delete.e2e-spec.ts` — `DELETE /api/students/bulk-delete`: admin-only, dependent records, beds freed, audit log
-- `src/app/api/__tests__/routes.e2e-spec.ts` — allocation, promote/demote/archive, student CRUD, RBAC, audit logging, privacy rules
+- `src/app/api/__tests__/routes.e2e-spec.ts` — allocation, promote/demote/archive, student CRUD, RBAC, audit logging, privacy rules, FR-15 special-student bed rule
+- `src/app/api/__tests__/dorms-bulk.e2e-spec.ts`, `beds-bulk-multi.e2e-spec.ts`, `allocation-bulk-unassign.e2e-spec.ts`, `allocation-bulk-reassign.e2e-spec.ts`, `prefects-bulk.e2e-spec.ts` — mass-entry endpoints: auth, limits, dorm scope, per-row errors, transactions, audit logs
+- `src/lib/__tests__/bed-plan.test.ts`, `reassign.test.ts`, `unsaved-changes.test.ts`, `bulk-dorms-schema.test.ts`, `bulk-beds-schema.test.ts`, `bulk-unassign-schema.test.ts`, `bulk-prefects-schema.test.ts` — bed category planning, re-assign proposals, unsaved-changes helpers, mass-entry validators
 
 Full results: [docs/TEST_REPORT.md](docs/TEST_REPORT.md)
 

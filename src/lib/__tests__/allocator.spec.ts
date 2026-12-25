@@ -2,6 +2,9 @@ import { BedCategory } from "@prisma/client";
 import {
   runAllocator,
   bedSuffix,
+  allowedBedCategories,
+  isBedCategoryAllowed,
+  bedCategoryPreference,
   type AllocatorStudent,
   type AllocatorBed,
 } from "@/lib/allocator";
@@ -173,5 +176,33 @@ describe("runAllocator()", () => {
 
     expect(result.allocated).toHaveLength(2);
     expect(result.flaggedStreamViolations).toHaveLength(0);
+  });
+});
+
+describe("special-student bed rule helpers", () => {
+  it("allowedBedCategories: special students get single then lower_odd, never upper_even", () => {
+    expect(allowedBedCategories(true)).toEqual([BedCategory.single, BedCategory.lower_odd]);
+  });
+
+  it("allowedBedCategories: regular students get lower_odd/upper_even, never single", () => {
+    expect(allowedBedCategories(false)).toEqual([BedCategory.lower_odd, BedCategory.upper_even]);
+  });
+
+  it("isBedCategoryAllowed enforces the rule for both student kinds", () => {
+    expect(isBedCategoryAllowed(true, BedCategory.single)).toBe(true);
+    expect(isBedCategoryAllowed(true, BedCategory.lower_odd)).toBe(true);
+    expect(isBedCategoryAllowed(true, BedCategory.upper_even)).toBe(false);
+    expect(isBedCategoryAllowed(false, BedCategory.single)).toBe(false);
+    expect(isBedCategoryAllowed(false, BedCategory.lower_odd)).toBe(true);
+    expect(isBedCategoryAllowed(false, BedCategory.upper_even)).toBe(true);
+  });
+
+  it("bedCategoryPreference ranks single before lower_odd for special students", () => {
+    expect(bedCategoryPreference(true, BedCategory.single)).toBeLessThan(
+      bedCategoryPreference(true, BedCategory.lower_odd)
+    );
+    expect(bedCategoryPreference(true, BedCategory.lower_odd)).toBeLessThan(
+      bedCategoryPreference(true, BedCategory.upper_even)
+    );
   });
 });

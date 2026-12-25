@@ -94,13 +94,13 @@ Every tenant table receives `schoolId Int` (except `User`, where `schoolId Int?`
 **Tenant-scoped API routes (to be converted to `tenantDb(ctx.schoolId)`):**
 - **Academic Years:** `src/app/api/academic-years/route.ts`, `src/app/api/academic-years/[yearId]/route.ts`
 - **Admin:** `src/app/api/admin/archive/route.ts`, `src/app/api/admin/audit/route.ts`, `src/app/api/admin/demote/route.ts`, `src/app/api/admin/preview/route.ts`, `src/app/api/admin/promote/route.ts`, `src/app/api/admin/users/route.ts`, `src/app/api/admin/users/[id]/route.ts`
-- **Allocation:** `src/app/api/allocation/route.ts`, `src/app/api/allocation/special/route.ts`, `src/app/api/allocation/[id]/unassign/route.ts`, `src/app/api/allocation/bulk/preview/route.ts`, `src/app/api/allocation/bulk/commit/route.ts`
+- **Allocation:** `src/app/api/allocation/route.ts`, `src/app/api/allocation/special/route.ts`, `src/app/api/allocation/[id]/unassign/route.ts`, `src/app/api/allocation/bulk/preview/route.ts`, `src/app/api/allocation/bulk/commit/route.ts`, `src/app/api/allocation/bulk-unassign/route.ts`, `src/app/api/allocation/bulk-reassign/preview/route.ts`, `src/app/api/allocation/bulk-reassign/commit/route.ts`
 - **Analytics:** `src/app/api/analytics/route.ts`
-- **Beds:** `src/app/api/beds/route.ts`, `src/app/api/beds/[id]/route.ts`, `src/app/api/beds/bulk/route.ts`
+- **Beds:** `src/app/api/beds/route.ts`, `src/app/api/beds/[id]/route.ts`, `src/app/api/beds/bulk/route.ts`, `src/app/api/beds/bulk-multi/route.ts`
 - **Cleaners & Cleaning Areas/Groups:** `src/app/api/cleaner-assignments/route.ts`, `src/app/api/cleaner-assignments/[id]/route.ts`, `src/app/api/cleaner-assignments/mass-assign/route.ts`, `src/app/api/cleaner-assignments/mass-unassign/route.ts`, `src/app/api/cleaning-areas/route.ts`, `src/app/api/cleaning-areas/[id]/route.ts`, `src/app/api/cleaning-areas/bulk-create/route.ts`, `src/app/api/cleaning-groups/route.ts`, `src/app/api/cleaning-groups/[id]/route.ts`
 - **Cubes:** `src/app/api/cubes/route.ts`, `src/app/api/cubes/[id]/route.ts`, `src/app/api/cubes/bulk/route.ts`
-- **Dorms:** `src/app/api/dorms/route.ts`, `src/app/api/dorms/[id]/route.ts`
-- **Prefects:** `src/app/api/prefects/route.ts`, `src/app/api/prefects/[id]/route.ts`
+- **Dorms:** `src/app/api/dorms/route.ts`, `src/app/api/dorms/[id]/route.ts`, `src/app/api/dorms/bulk/route.ts`
+- **Prefects:** `src/app/api/prefects/route.ts`, `src/app/api/prefects/[id]/route.ts`, `src/app/api/prefects/bulk/route.ts`
 - **Reports & Export:** `src/app/api/reports/[report]/route.ts`, `src/app/api/reports/[report]/export/route.ts`
 - **Secretaries:** `src/app/api/secretaries/route.ts`, `src/app/api/secretaries/[id]/route.ts`
 - **Students:** `src/app/api/students/route.ts`, `src/app/api/students/[id]/route.ts`, `src/app/api/students/bulk/route.ts`, `src/app/api/students/bulk-delete/route.ts`, `src/app/api/students/bulk-reassign-year/route.ts`, `src/app/api/students/streams-classes/route.ts`

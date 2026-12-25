@@ -7,7 +7,7 @@
  *
  * Lists students with requiresSingleBed = true who have no open allocation
  * for the current year. Shows an "Assign Bed" action per student that opens
- * an inline form with only vacant single-category beds.
+ * an inline form with vacant single beds first, then lower beds (never upper).
  *
  * Admin users see the specialNeedNote. Dorm Masters see only the flag.
  */
@@ -31,7 +31,7 @@ interface SpecialStudent {
 
 interface Dorm { dormCode: string; dName: string }
 interface AcademicYear { yearId: number; label: string; isCurrent: boolean }
-interface SingleBed { bedNo: string; dormCode: string; dorm: { dName: string }; cube: { location: string } }
+interface SingleBed { bedNo: string; dormCode: string; bedCategory: string; dorm: { dName: string }; cube: { location: string } }
 
 // ── Assign Form ────────────────────────────────────────────────────────────
 
@@ -58,9 +58,15 @@ function SpecialAssignForm({
   }, []);
 
   useEffect(() => {
-    const params = new URLSearchParams({ occupied: "false", status: "ok", category: "single", limit: "200" });
-    if (dormFilter) params.set("dormCode", dormFilter);
-    fetch(`/api/beds?${params}`).then((r) => r.json()).then((d) => setBeds(d.beds ?? [])).catch(() => {});
+    // Single beds first, then lower beds; upper beds are never offered.
+    const fetchCategory = (category: string): Promise<SingleBed[]> => {
+      const params = new URLSearchParams({ occupied: "false", status: "ok", category, limit: "200" });
+      if (dormFilter) params.set("dormCode", dormFilter);
+      return fetch(`/api/beds?${params}`).then((r) => r.json()).then((d) => d.beds ?? []);
+    };
+    Promise.all([fetchCategory("single"), fetchCategory("lower_odd")])
+      .then(([single, lower]) => setBeds([...single, ...lower]))
+      .catch(() => {});
     setBedNo("");
   }, [dormFilter]);
 
@@ -96,19 +102,19 @@ function SpecialAssignForm({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-neutral-text mb-1">Vacant Single Bed <span className="text-accent">*</span></label>
+          <label className="block text-xs font-medium text-neutral-text mb-1">Vacant Bed (single first, then lower) <span className="text-accent">*</span></label>
           <select value={bedNo} onChange={(e) => setBedNo(e.target.value)} className={fieldCls}>
-            <option value="">{beds.length === 0 ? "No vacant single beds" : "Select bed…"}</option>
-            {beds.map((b) => <option key={b.bedNo} value={b.bedNo}>{b.bedNo} — {b.dorm.dName} ({b.cube.location})</option>)}
+            <option value="">{beds.length === 0 ? "No vacant single or lower beds" : "Select bed…"}</option>
+            {beds.map((b) => <option key={b.bedNo} value={b.bedNo}>{b.bedNo} — {b.dorm.dName} ({b.cube.location}){b.bedCategory === "single" ? " · single" : " · lower"}</option>)}
           </select>
-          {beds.length === 0 && <p className="text-xs text-amber-600 mt-1">No vacant single beds found. Add single-category beds first.</p>}
+          {beds.length === 0 && <p className="text-xs text-amber-600 mt-1">No vacant single or lower beds found. Add beds first.</p>}
         </div>
       </div>
 
       <div className="flex gap-3">
         <button type="submit" disabled={saving || !bedNo}
           className="bg-primary text-neutral text-sm font-semibold px-5 py-2 rounded-sm hover:bg-primary/90 transition-colors disabled:opacity-50">
-          {saving ? "Assigning…" : "Assign Single Bed"}
+          {saving ? "Assigning…" : "Assign Bed"}
         </button>
         <button type="button" onClick={onCancel}
           className="text-sm border border-primary/15 px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors">
@@ -177,7 +183,7 @@ export default function SpecialAllocationPage() {
 
       <h1 className="text-xl font-bold text-primary mb-1">Special Bed Assignment</h1>
       <p className="text-xs text-neutral-text/50 mb-6">
-        Students flagged as &ldquo;Requires Single Bed&rdquo; can only be assigned here, to single-category beds. These students are excluded from bulk allocation.
+        Students flagged as &ldquo;Requires Single Bed&rdquo; can be assigned a single bed (preferred) or a lower bed, never an upper bed. These students are excluded from bulk allocation.
       </p>
 
       {/* Filters */}

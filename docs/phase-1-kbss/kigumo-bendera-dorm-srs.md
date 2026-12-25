@@ -101,7 +101,7 @@ The "View Reports" and "Print Reports" columns from Access collapse into one **R
 
 - **FR-15:** Special/single-bed students are excluded from automatic allocation entirely. A student can be flagged `RequiresSingleBed` on their record (with an optional `SpecialNeedNote`, e.g. mobility impairment, visible to Admin role only — Dorm Masters see just the flag, not the reason). Flagged students:
   - Never enter the pool used by FR-14's random allocator.
-  - Are assigned only through a separate manual "Special Bed Assignment" screen, which shows only vacant single beds (with optional dorm filtering), one student at a time.
+  - Are assigned only through a separate manual "Special Bed Assignment" screen, which shows vacant single beds first, then vacant lower beds (with optional dorm filtering), one student at a time. Flagged students may take `single` or `lower_odd` beds (single preferred) and are never placed on `upper_even` beds; non-flagged students can never take `single` beds. The rule is enforced by `isBedCategoryAllowed()` in `src/lib/allocator.ts`.
   - Every single-bed assignment is logged to `AuditLog` like any other bulk/admin action.
 
 - **FR-16:** Cascading category fallback. If the primary bed category selected in FR-14 is exhausted before all students in the batch are placed, the system automatically continues allocating the remaining students into the next available category (e.g. Lower → Upper) within the selected dorms — it does not stop or fail the batch. Single beds are never part of this fallback chain (see FR-15). If all categories across the selected dorms are exhausted, the batch stops and reports exactly which students could not be placed, rather than silently expanding into dorms the admin didn't select.

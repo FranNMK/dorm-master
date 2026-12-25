@@ -7,7 +7,7 @@
  * FR-12: Rejects if bed is already occupied or student already has open allocation.
  * FR-13: Creates a new BedsAssignment row; never deletes old ones.
  * FR-15 guard: single-category beds reject non-flagged students; flagged students
- *              reject non-single beds.
+ *              may take single or lower_odd beds (never upper_even).
  */
 import { NextRequest, NextResponse } from "next/server";
 import { tenantDb } from "@/lib/db";
@@ -15,6 +15,7 @@ import { requireTenantContext } from "@/lib/auth";
 import { UserRole } from "@prisma/client";
 import { withErrorHandler, parseJsonBody } from "@/lib/api-handler";
 import { assignBedSchema } from "@/lib/validators";
+import { isBedCategoryAllowed } from "@/lib/allocator";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const { ctx, error } = await requireTenantContext([UserRole.admin, UserRole.dorm_master]);
@@ -122,15 +123,13 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // FR-15 — Single-bed / special-needs category guard
-  if (bed.bedCategory === "single" && !student.requiresSingleBed) {
+  if (!isBedCategoryAllowed(student.requiresSingleBed, bed.bedCategory)) {
     return NextResponse.json(
-      { error: `Bed ${bedNo} is a single bed and can only be assigned to students flagged as RequiresSingleBed. Use the Special Bed Assignment screen.` },
-      { status: 400 }
-    );
-  }
-  if (student.requiresSingleBed && bed.bedCategory !== "single") {
-    return NextResponse.json(
-      { error: `${student.stName} requires a single bed (RequiresSingleBed is set). Use the Special Bed Assignment screen.` },
+      {
+        error: student.requiresSingleBed
+          ? `${student.stName} requires a single or lower bed (RequiresSingleBed is set); upper beds are not allowed. Use the Special Bed Assignment screen.`
+          : `Bed ${bedNo} is a single bed and can only be assigned to students flagged as RequiresSingleBed. Use the Special Bed Assignment screen.`,
+      },
       { status: 400 }
     );
   }

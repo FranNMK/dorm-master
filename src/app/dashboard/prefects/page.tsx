@@ -3,6 +3,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { EmptyState, LoadingRows, LoadingCards } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
+import {
+  isAnyRowDirty,
+  useUnsavedChangesWarning,
+  saveDraft,
+  loadDraft,
+  hasDraft,
+  clearDraft,
+} from "@/lib/unsaved-changes";
 
 interface Prefect {
   id: number;
@@ -200,6 +208,345 @@ function AssignForm({
   );
 }
 
+// ── Mass-assign form ───────────────────────────────────────────────────────
+
+const MAX_BULK_ROWS = 10;
+const BULK_DRAFT_KEY = "prefects-bulk";
+
+interface BulkPrefectRow {
+  student: Student | null;
+  search: string;
+  roleName: string;
+  scope: string;
+}
+interface BulkDraft { yearId: number; rows: BulkPrefectRow[] }
+type BulkField = "student" | "roleName" | "scope" | "row";
+type BulkRowErrors = Record<number, Partial<Record<BulkField, string>>>;
+
+const emptyRow = (): BulkPrefectRow => ({ student: null, search: "", roleName: "", scope: "dormitory" });
+
+/** Only user-entered data counts as dirty (the default scope and the year do not). */
+const dirtyView = (r: BulkPrefectRow): Record<string, unknown> => ({
+  student: r.student?.stAdmNo ?? "",
+  search: r.search,
+  roleName: r.roleName,
+  scope: r.scope === "dormitory" ? "" : r.scope,
+});
+
+const bulkInputCls = (err?: string) =>
+  `w-full border rounded-sm px-2 py-1.5 text-sm bg-neutral focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${err ? "border-red-400" : "border-primary/20"}`;
+
+function StudentPicker({
+  student,
+  search,
+  label,
+  error,
+  onSearch,
+  onSelect,
+}: {
+  student: Student | null;
+  search: string;
+  label: string;
+  error?: string;
+  onSearch: (text: string) => void;
+  onSelect: (s: Student | null) => void;
+}) {
+  const [suggestions, setSuggestions] = useState<Student[]>([]);
+
+  useEffect(() => {
+    if (!search.trim() || student) return;
+    const t = setTimeout(() => {
+      fetch(`/api/students?search=${encodeURIComponent(search)}&status=active&limit=10`)
+        .then((r) => r.json())
+        .then((d) => setSuggestions(d.students ?? []))
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, student]);
+
+  if (student) {
+    return (
+      <div className={`flex items-center justify-between border rounded-sm px-2 py-1.5 bg-primary/5 ${error ? "border-red-400" : "border-primary/20"}`}>
+        <span className="text-sm truncate">
+          <span className="font-medium text-primary">{student.stName}</span>
+          <span className="text-neutral-text/50 ml-2 font-mono text-xs">{student.stAdmNo}</span>
+          <span className="ml-2 text-xs text-neutral-text/50">{student.cClass} {student.stream}</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => { onSelect(null); onSearch(""); }}
+          aria-label={`clear ${label}`}
+          className="text-xs text-neutral-text/50 hover:text-red-500 transition-colors ml-2"
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <input
+        value={search}
+        onChange={(e) => { onSearch(e.target.value); if (!e.target.value.trim()) setSuggestions([]); }}
+        placeholder="Search by name or admission no…"
+        aria-label={label}
+        className={bulkInputCls(error)}
+      />
+      {search.trim() && suggestions.length > 0 && (
+        <ul className="mt-0.5 border border-primary/15 bg-neutral rounded-sm max-h-40 overflow-y-auto">
+          {suggestions.map((s) => (
+            <li key={s.stAdmNo}>
+              <button
+                type="button"
+                onClick={() => { onSelect(s); setSuggestions([]); onSearch(s.stName); }}
+                className="w-full text-left px-3 py-2 text-sm hover:bg-primary/5 transition-colors"
+              >
+                <span className="font-medium text-primary">{s.stName}</span>
+                <span className="text-xs text-neutral-text/50 ml-2">{s.stAdmNo} · {s.cClass} {s.stream}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function BulkPrefectForm({
+  years,
+  onSaved,
+  onSuccess,
+  onCancel,
+}: {
+  years: AcademicYear[];
+  /** Called after any rows were saved (list refresh) while failed rows remain in the form. */
+  onSaved: () => void;
+  /** Called when every row was saved; the parent closes the panel. */
+  onSuccess: () => void;
+  onCancel: () => void;
+}) {
+  // Rows are restored if the user switched to another tab and came back.
+  const [draft] = useState(() => loadDraft<BulkDraft>(BULK_DRAFT_KEY));
+  const [rows, setRows] = useState<BulkPrefectRow[]>(draft?.rows ?? [emptyRow()]);
+  const [yearId, setYearId] = useState<number>(draft?.yearId ?? 0);
+  const [rowErrors, setRowErrors] = useState<BulkRowErrors>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Years load asynchronously on the page; default to the current year once available.
+  useEffect(() => {
+    if (yearId || years.length === 0) return;
+    setYearId(years.find((y) => y.isCurrent)?.yearId ?? years[0].yearId);
+  }, [years, yearId]);
+
+  const dirty = isAnyRowDirty(rows.map(dirtyView));
+  const confirmDiscard = useUnsavedChangesWarning(dirty);
+
+  // Keep the draft in memory so leaving this tab does not lose the rows.
+  useEffect(() => { saveDraft<BulkDraft>(BULK_DRAFT_KEY, { yearId, rows }, dirty); }, [rows, yearId, dirty]);
+
+  function patchRow(i: number, patch: Partial<BulkPrefectRow>) {
+    setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+    setRowErrors((errs) => (errs[i] ? { ...errs, [i]: {} } : errs));
+  }
+  function addRow() {
+    setRows((rs) => (rs.length < MAX_BULK_ROWS ? [...rs, emptyRow()] : rs));
+  }
+  function removeRow(i: number) {
+    setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs));
+    setRowErrors({}); // indices shift
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    const local: BulkRowErrors = {};
+    rows.forEach((r, i) => {
+      if (!r.student) local[i] = { ...local[i], student: "Select a student" };
+      if (!r.roleName.trim()) local[i] = { ...local[i], roleName: "Role name is required" };
+    });
+    setRowErrors(local);
+    if (!yearId) { setError("Select an academic year"); return; }
+    if (Object.keys(local).length > 0) { setError("Fix the highlighted rows. Nothing was saved."); return; }
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/prefects/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          yearId,
+          rows: rows.map((r) => ({ stAdmNo: r.student!.stAdmNo, roleName: r.roleName, scope: r.scope })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const mapped: BulkRowErrors = {};
+        for (const issue of (data.issues ?? []) as { path: string; message: string }[]) {
+          const m = /^rows\.(\d+)\.(\w+)$/.exec(issue.path);
+          if (m) {
+            const field: BulkField = m[2] === "stAdmNo" ? "student" : (m[2] as BulkField);
+            mapped[Number(m[1])] = { ...mapped[Number(m[1])], [field]: issue.message };
+          }
+        }
+        setRowErrors(mapped);
+        setError(`${data.error ?? "Error"}. Nothing was saved.`);
+        return;
+      }
+
+      const results = (data.results ?? []) as { index: number; ok: boolean; message?: string }[];
+      const failed = results.filter((r) => !r.ok);
+      if (failed.length === 0) {
+        clearDraft(BULK_DRAFT_KEY);
+        onSuccess();
+        return;
+      }
+      if (data.saved > 0) onSaved();
+
+      // Partial success: saved rows leave the form, failed rows stay with their reasons.
+      const failedIdx = new Set(failed.map((f) => f.index));
+      setRows(rows.filter((_, i) => failedIdx.has(i)));
+      const mapped: BulkRowErrors = {};
+      failed.forEach((f, k) => { mapped[k] = { row: f.message ?? "Could not be saved" }; });
+      setRowErrors(mapped);
+      if (data.saved > 0) setNotice(`${data.saved} prefect${data.saved !== 1 ? "s" : ""} saved.`);
+      setError(`${failed.length} row${failed.length !== 1 ? "s" : ""} could not be saved. Fix them and save again.`);
+    } catch {
+      setError("Network error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {notice && (
+        <div className="text-sm text-green-700 border border-green-300 bg-green-50 px-3 py-2 rounded-sm">{notice}</div>
+      )}
+      {error && (
+        <div className="text-sm text-red-600 border border-red-300 bg-red-50 px-3 py-2 rounded-sm">{error}</div>
+      )}
+
+      <div className="max-w-xs">
+        <label className="block text-sm font-medium text-neutral-text mb-1">
+          Academic Year <span className="text-accent">*</span>
+        </label>
+        <select
+          value={yearId}
+          onChange={(e) => setYearId(Number(e.target.value))}
+          aria-label="academic year"
+          className={bulkInputCls()}
+        >
+          {years.map((y) => (
+            <option key={y.yearId} value={y.yearId}>{y.label}{y.isCurrent ? " (current)" : ""}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm min-w-[760px]">
+          <thead>
+            <tr className="text-left text-xs text-neutral-text/60">
+              <th className="w-8 pb-1 font-medium">#</th>
+              <th className="pb-1 pr-2 font-medium">Student<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-56">Role Name<span className="text-accent ml-0.5">*</span></th>
+              <th className="pb-1 pr-2 font-medium w-36">Scope<span className="text-accent ml-0.5">*</span></th>
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const re = rowErrors[i] ?? {};
+              return (
+                <tr key={i} className="align-top">
+                  <td className="py-1 pr-2 text-xs text-neutral-text/50">{i + 1}</td>
+                  <td className="py-1 pr-2">
+                    <StudentPicker
+                      student={r.student}
+                      search={r.search}
+                      label={`student row ${i + 1}`}
+                      error={re.student ?? re.row}
+                      onSearch={(text) => patchRow(i, { search: text })}
+                      onSelect={(s) => patchRow(i, { student: s })}
+                    />
+                    {re.student && <p className="text-xs text-red-600 mt-0.5">{re.student}</p>}
+                    {re.row && <p className="text-xs text-red-600 mt-0.5">{re.row}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input
+                      value={r.roleName}
+                      onChange={(e) => patchRow(i, { roleName: e.target.value })}
+                      placeholder="e.g. Head Boy"
+                      aria-label={`role row ${i + 1}`}
+                      className={bulkInputCls(re.roleName)}
+                    />
+                    {re.roleName && <p className="text-xs text-red-600 mt-0.5">{re.roleName}</p>}
+                  </td>
+                  <td className="py-1 pr-2">
+                    <select
+                      value={r.scope}
+                      onChange={(e) => patchRow(i, { scope: e.target.value })}
+                      aria-label={`scope row ${i + 1}`}
+                      className={bulkInputCls(re.scope)}
+                    >
+                      {SCOPE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    </select>
+                    {re.scope && <p className="text-xs text-red-600 mt-0.5">{re.scope}</p>}
+                  </td>
+                  <td className="py-1">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(i)}
+                      disabled={rows.length <= 1}
+                      aria-label={`Remove row ${i + 1}`}
+                      className="text-red-600 hover:text-red-800 disabled:opacity-30 disabled:cursor-not-allowed px-1.5 py-1"
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={addRow}
+          disabled={rows.length >= MAX_BULK_ROWS}
+          className="text-sm border border-primary/20 text-primary px-3 py-1.5 rounded-sm hover:bg-primary/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          + Add row
+        </button>
+        <span className="text-xs text-neutral-text/50">{rows.length} of {MAX_BULK_ROWS} rows</span>
+      </div>
+
+      <div className="flex gap-3 pt-1">
+        <button
+          type="submit"
+          disabled={saving}
+          className="bg-primary text-neutral text-sm font-semibold px-5 py-2 rounded-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
+        >
+          {saving ? "Saving…" : `Save ${rows.length} Row${rows.length !== 1 ? "s" : ""}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => { if (confirmDiscard()) { clearDraft(BULK_DRAFT_KEY); onCancel(); } }}
+          className="text-sm border border-primary/15 px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function PrefectsPage() {
   const [prefects, setPrefects] = useState<Prefect[]>([]);
@@ -207,11 +554,15 @@ export default function PrefectsPage() {
   const [filterYear, setFilterYear] = useState("");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const LIMIT = 50;
+
+  // Re-open the mass panel when an unsaved draft survived a tab switch.
+  useEffect(() => { if (hasDraft(BULK_DRAFT_KEY)) setShowBulk(true); }, []);
 
   useEffect(() => {
     fetch("/api/academic-years")
@@ -261,13 +612,34 @@ export default function PrefectsPage() {
             Assign and manage student prefect roles
           </p>
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="bg-accent text-primary text-sm font-semibold px-4 py-2 rounded-sm hover:bg-accent/90 transition-colors"
-        >
-          + Assign Prefect
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowBulk(true)}
+            className="border border-primary/20 text-primary text-sm font-semibold px-4 py-2 rounded-sm hover:bg-primary/5 transition-colors"
+          >
+            Mass Assign
+          </button>
+          <button
+            onClick={() => setShowForm(true)}
+            className="bg-accent text-primary text-sm font-semibold px-4 py-2 rounded-sm hover:bg-accent/90 transition-colors"
+          >
+            + Assign Prefect
+          </button>
+        </div>
       </div>
+
+      {/* Inline mass-assign form */}
+      {showBulk && (
+        <div className="border border-primary/15 bg-primary/5 rounded-sm p-5 mb-6">
+          <h2 className="text-sm font-semibold text-primary mb-4">Mass Assign Prefects</h2>
+          <BulkPrefectForm
+            years={years}
+            onSaved={() => load()}
+            onSuccess={() => { setShowBulk(false); load(); }}
+            onCancel={() => setShowBulk(false)}
+          />
+        </div>
+      )}
 
       {/* Inline assign form */}
       {showForm && (
